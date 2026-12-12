@@ -6,7 +6,7 @@ import {
   Settings, Shield, User, Bell, Wifi, WifiOff, RefreshCw,
   CheckCircle2, AlertTriangle, Fingerprint, Server, Plus,
   Trash2, Activity, Lock, ChevronRight, Zap, Database, Edit2, Play, Info,
-  Upload, Terminal, Cpu, Check, X, Sliders, Globe, Layers, ArrowUpRight, Copy, Building2, Download
+  Upload, Terminal, Cpu, Check, X, Sliders, Globe, Layers, ArrowUpRight, Copy, Building2, Download, Laptop
 } from 'lucide-react';
 import { useAuthStore, useGymStore } from '@/store';
 import toast from '@/lib/toast';
@@ -16,6 +16,7 @@ import { db as fDb, isFirebaseReady } from '@/lib/firebase';
 import { doc, setDoc, getDoc } from 'firebase/firestore';
 import BiometricMappingModal from '../members/components/BiometricMappingModal';
 import { SystemHealthFullSection } from '../components/RealDeviceStatusEngine';
+import DeviceSetupSection from './DeviceSetupSection';
 
 interface Device {
   id: string;
@@ -59,14 +60,14 @@ export default function SettingsGodLevelPage() {
   const [contactEmail, setContactEmail] = useState(user?.email || 'admin@alphazone.com');
   const [contactPhone, setContactPhone] = useState('+91 98765 43210');
   const [savingBranch, setSavingBranch] = useState(false);
-  const [activeTab, setActiveTab] = useState<'system-health' | 'hardware' | 'logs' | 'branch' | 'security' | 'data-tools'>('system-health');
+  const [activeTab, setActiveTab] = useState<'system-health' | 'hardware' | 'logs' | 'branch' | 'security' | 'data-tools' | 'device-setup'>('system-health');
   const [showBiometricMappingModal, setShowBiometricMappingModal] = useState(false);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const tabParam = params.get('tab');
-      if (tabParam === 'system-health' || tabParam === 'hardware' || tabParam === 'logs' || tabParam === 'branch' || tabParam === 'security' || tabParam === 'data-tools') {
+      if (tabParam === 'system-health' || tabParam === 'hardware' || tabParam === 'logs' || tabParam === 'branch' || tabParam === 'security' || tabParam === 'data-tools' || tabParam === 'device-setup') {
         setActiveTab(tabParam as any);
       }
     }
@@ -485,7 +486,8 @@ export default function SettingsGodLevelPage() {
           { id: 'logs', label: 'Gate Relay Console Logs', icon: Terminal },
           { id: 'branch', label: 'Branch & Operator Profile', icon: Building2 },
           { id: 'security', label: 'System Security & Services', icon: Shield },
-          { id: 'data-tools', label: 'Member Data & Biometric Tools', icon: Database }
+          { id: 'data-tools', label: 'Member Data & Biometric Tools', icon: Database },
+          { id: 'device-setup', label: 'Device Setup', icon: Laptop }
         ].map(tab => (
           <button
             key={tab.id}
@@ -796,6 +798,8 @@ export default function SettingsGodLevelPage() {
           </div>
         </div>
       )}
+
+      {activeTab === 'device-setup' && <DeviceSetupSection />}
 
       {/* ── TAB 5: MEMBER DATA & BIOMETRIC TOOLS ── */}
       {activeTab === 'data-tools' && (

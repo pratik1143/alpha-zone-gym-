@@ -38,3 +38,7 @@ build
 .wwebjs_cache
 reset-backup-*/
 flutter_sdk
+
+# Local secrets and member data
+backend/smtp_config.json
+device-service/device_cache.json

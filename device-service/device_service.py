@@ -13,6 +13,8 @@ import platform
 import struct
 from pathlib import Path
 import atexit
+import ipaddress
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from zk import ZK, const
 from zk.exception import ZKError
@@ -256,6 +258,60 @@ def check_tcp_connection(ip, port):
 
 DEVICE_IP = os.getenv("EASYBIO_DEVICE_IP") or os.getenv("DEVICE_IP") or "192.168.18.11"
 DEVICE_PORT = int(os.getenv("EASYBIO_DEVICE_PORT") or os.getenv("DEVICE_PORT") or "4370")
+
+def local_ipv4_addresses():
+    """Returns this PC's private LAN addresses."""
+    addresses = set()
+    try:
+        addresses.update(socket.gethostbyname_ex(socket.gethostname())[2])
+    except OSError:
+        pass
+    try:
+        # A UDP connect sends nothing; it only selects the outgoing interface.
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("8.8.8.8", 80))
+            addresses.add(s.getsockname()[0])
+    except OSError:
+        pass
+    return [a for a in addresses
+            if ipaddress.ip_address(a).is_private and not a.startswith(("127.", "169.254."))]
+
+def is_biometric_terminal(ip, port):
+    """True only if the host answers the ZK/ESSL protocol, not merely the port."""
+    conn = None
+    try:
+        conn = ZK(ip, port=port, timeout=5).connect()
+        return bool(conn.get_serialnumber())
+    except Exception:
+        return False
+    finally:
+        if conn:
+            try:
+                conn.disconnect()
+            except Exception:
+                pass
+
+def find_device_on_network(port):
+    """Scans this PC's /24 networks and returns the IP of the only terminal found.
+
+    Returns None when there is no terminal or more than one: this service drives
+    a door relay, so it must never guess which terminal is the gate.
+    """
+    own = local_ipv4_addresses()
+    hosts = sorted({f"{a.rsplit('.', 1)[0]}.{n}" for a in own for n in range(1, 255)} - set(own))
+    if not hosts:
+        logging.warning("[Auto-Find] This PC is not connected to a local network.")
+        return None
+    with ThreadPoolExecutor(max_workers=64) as pool:
+        open_hosts = [h for h, is_open in zip(hosts, pool.map(lambda h: check_tcp_connection(h, port), hosts)) if is_open]
+    found = [h for h in open_hosts if is_biometric_terminal(h, port)]
+    if len(found) == 1:
+        return found[0]
+    if found:
+        logging.warning(f"[Auto-Find] Several terminals found ({', '.join(found)}). Set the gate's IP in the CRM device list.")
+    else:
+        logging.warning(f"[Auto-Find] No terminal found on port {port}. Check that the device is on the same network.")
+    return None
 
 def check_ping(ip):
     """Pings the target IP and returns True if reachable."""
@@ -2173,16 +2229,36 @@ def device_worker_thread(device_id, ip, port, device_name, branch, sync_interval
     - Retries automatically every 10 seconds if connection fails.
     - Generates system alerts on connection state changes.
     """
-    global threads_running
+    global threads_running, DEVICE_IP
     logging.info(f"Starting worker thread for device {device_name} ({ip}:{port}) with sync interval {sync_interval}s")
 
     last_sync_time = 0
     is_currently_online = None
     watch = None
+    last_search_time = 0
 
     while threads_running:
         # Check connection first
         is_online = check_tcp_connection(ip, port)
+
+        # The terminal's IP can change (router restart, DHCP). Look for it, but
+        # only with a single configured device so one gate cannot take another's.
+        if not is_online and len(active_threads) == 1 and time.time() - last_search_time > 60:
+            last_search_time = time.time()
+            logging.info(f"[Auto-Find] {ip}:{port} is not responding. Searching the local network...")
+            new_ip = find_device_on_network(int(port))
+            if new_ip and new_ip != ip:
+                logging.info(f"[Auto-Find] Terminal found at {new_ip} (was {ip}).")
+                ip = new_ip
+                is_online = True
+                try:
+                    db.collection('devices').document(device_id).update({'ip': new_ip})
+                except Exception as e:
+                    logging.error(f"[Auto-Find] Could not save the new IP to the CRM: {e}")
+
+        # Manual commands and diagnostics use DEVICE_IP; keep it on the live address.
+        if is_online and len(active_threads) == 1:
+            DEVICE_IP = ip
         
         # State transition notifications
         if is_online != is_currently_online:
