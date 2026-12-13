@@ -33,27 +33,16 @@ export default function MobileBottomNav({ onOpenAddMember }: MobileBottomNavProp
   ];
 
   const moreLinks = [
+    { label: 'Front Desk', href: '/desk', icon: Unlock, desc: 'Gate, members and staff' },
     { label: 'Attendance', href: '/dashboard/attendance', icon: Clock, desc: 'Member check-ins' },
     { label: 'Enquiries', href: '/dashboard/enquiries', icon: ClipboardList, desc: 'Leads and follow-ups' },
     { label: 'Employees', href: '/dashboard/employees', icon: Briefcase, desc: 'Staff management' },
-    { label: 'Trainers', href: '/dashboard/trainers', icon: UserCheck, desc: 'Trainer management' },
     { label: 'Follow Up', href: '/dashboard/follow-up', icon: AlertTriangle, desc: 'Pending renewals' },
     { label: 'Expired', href: '/dashboard/expired', icon: UserX, desc: 'Expired memberships' },
-    { label: 'Inconsistent', href: '/dashboard/inconsistent', icon: ShieldCheck, desc: 'Member data checks' },
     { label: 'Memberships', href: '/dashboard/memberships', icon: Award, desc: 'Packages and pricing' },
-    { label: 'Diet Plans', href: '/dashboard/diet-management', icon: Apple, desc: 'Member nutrition plans' },
-    { label: 'Referrals', href: '/dashboard/referrals', icon: Gift, desc: 'Referral rewards' },
     { label: 'Web Messages', href: '/dashboard/messages', icon: MessageCircle, desc: 'Website messages' },
     { label: 'Gate Control', href: '/dashboard/gate-control', icon: Unlock, desc: 'Door access control' },
-    { label: 'Device Access', href: '/dashboard/access-control', icon: KeyRound, desc: 'Biometric device setup' },
     { label: 'WhatsApp', href: '/dashboard/automation/whatsapp', icon: MessageSquare, desc: 'WhatsApp automation' },
-    { label: 'Email Automation', href: '/dashboard/automation', icon: Mail, desc: 'Email reminders' },
-    { label: 'Analytics', href: '/dashboard/analytics', icon: BarChart3, desc: 'Gym performance' },
-    { label: 'Risk Radar', href: '/dashboard/risk-radar', icon: Sparkles, desc: 'Members needing attention' },
-    { label: 'Trainer Desk', href: '/dashboard/trainer-desk', icon: UserCheck, desc: 'Trainer operations' },
-    { label: 'Leaderboard', href: '/dashboard/leaderboard', icon: Award, desc: 'Member activity' },
-    { label: 'Import Data', href: '/dashboard/import', icon: Upload, desc: 'Import members and leads' },
-    { label: 'Member App', href: '/dashboard/member-app', icon: Smartphone, desc: 'Member app access' },
     { label: 'Settings', href: '/dashboard/settings', icon: Settings, desc: 'Gym configuration' },
   ];
 

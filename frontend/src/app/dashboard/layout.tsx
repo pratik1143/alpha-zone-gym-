@@ -10,7 +10,8 @@ import {
   ChevronLeft, ChevronRight, Shield, Trophy, Smartphone, ArrowUpRight, Plus,
   Home as HomeIcon, Award, Play, Pause, Square, Sun, Moon, RefreshCw,
   Upload, Mail, BarChart2, AlertTriangle, UserPlus, UserX, Apple as AppleIcon,
-  Wifi, UserCheck, Sparkles, Cpu, Phone, MessageSquare, ShieldAlert, Gift, Briefcase
+  Wifi, UserCheck, Sparkles, Cpu, Phone, MessageSquare, ShieldAlert, Gift, Briefcase,
+  Fingerprint
 } from 'lucide-react';
 import { useAuthStore, useGymStore, useDeviceStore } from '@/store';
 import { getInitials } from '@/lib/utils';
@@ -277,6 +278,7 @@ export default function DashboardLayout({
           {/* Sidebar Navigation */}
           <nav className="space-y-1 pr-1">
             {[
+              { to: '/desk', label: 'Front Desk', icon: Fingerprint },
               { to: '/dashboard/overview', label: 'Overview', icon: LayoutDashboard },
               { to: '/dashboard', label: 'Dashboard', icon: HomeIcon },
               { to: '/dashboard/members', label: 'Members', icon: Users },
@@ -284,17 +286,11 @@ export default function DashboardLayout({
               { to: '/dashboard/enquiries', label: 'Enquiries', icon: ClipboardList },
               { to: '/dashboard/messages', label: 'Web Messages', icon: MessageSquare, badge: 'LIVE' },
               { to: '/dashboard/expired', label: 'Expired', icon: UserX },
-              { to: '/dashboard/trainers', label: 'Trainers', icon: UserCheck },
               { to: '/dashboard/follow-up', label: 'Follow Up', icon: AlertTriangle },
-              { to: '/dashboard/referrals', label: 'Referrals', icon: Gift },
-              { to: '/dashboard/inconsistent', label: 'Inconsistent', icon: UserX },
               { to: '/dashboard/attendance', label: 'Attendance', icon: Clock },
-              { to: '/dashboard/diet-management', label: 'Diet Management', icon: AppleIcon },
               { to: '/dashboard/billing', label: 'Billing', icon: CreditCard },
-              { to: '/dashboard/automation', label: 'Email Automation', icon: Mail },
               { to: '/dashboard/automation/whatsapp', label: 'WhatsApp Automation', icon: MessageSquare },
               { to: '/dashboard/memberships', label: 'Memberships', icon: Award },
-              { to: '/dashboard/member-app', label: 'Member App', icon: Smartphone },
               { to: '/dashboard/settings', label: 'Settings', icon: Settings }
             ].map((item, idx) => {
               const isActive = pathname === item.to || (item.to !== '/dashboard' && pathname.startsWith(item.to));
