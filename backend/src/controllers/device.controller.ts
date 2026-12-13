@@ -837,20 +837,34 @@ export const autoMapAllBiometrics = async (req: Request, res: Response) => {
       return res.status(503).json({ success: false, error: 'Firebase is unavailable. No member mappings were changed.' });
     }
 
-    const deviceServiceDir = path.resolve(__dirname, '../../../device-service');
-    const scriptPath = path.join(deviceServiceDir, 'auto_map_device_users.py');
-    const { stdout } = await new Promise<{ stdout: string; stderr: string }>((resolve, reject) => {
-      execFile('python', [scriptPath], {
-        cwd: deviceServiceDir,
-        timeout: 15000,
-        maxBuffer: 10 * 1024 * 1024,
-        encoding: 'utf8'
-      }, (error, stdout, stderr) => {
-        if (error) return reject(new Error(stderr || error.message));
-        resolve({ stdout, stderr });
+    const mode = await admin.firestore().collection('device_testing').doc('control').get();
+    let scan: any;
+    if (mode.data()?.cloudMode === true) {
+      // The terminal talks to cloud-server/, which lists its users here.
+      const cloud = await admin.firestore().collection('deviceUsers').get();
+      scan = {
+        success: true, source: 'device',
+        users: cloud.docs.map((doc: any) => ({
+          user_id: String(doc.data().userId), name: doc.data().userName || '',
+          fingerprint_count: doc.data().fingerprintsCount || 0
+        }))
+      };
+    } else {
+      const deviceServiceDir = path.resolve(__dirname, '../../../device-service');
+      const scriptPath = path.join(deviceServiceDir, 'auto_map_device_users.py');
+      const { stdout } = await new Promise<{ stdout: string; stderr: string }>((resolve, reject) => {
+        execFile('python', [scriptPath], {
+          cwd: deviceServiceDir,
+          timeout: 15000,
+          maxBuffer: 10 * 1024 * 1024,
+          encoding: 'utf8'
+        }, (error, stdout, stderr) => {
+          if (error) return reject(new Error(stderr || error.message));
+          resolve({ stdout, stderr });
+        });
       });
-    });
-    const scan = JSON.parse(stdout);
+      scan = JSON.parse(stdout);
+    }
     if (!scan.success || scan.source !== 'device' || !Array.isArray(scan.users)) {
       return res.status(503).json({
         success: false,

@@ -491,8 +491,9 @@ export default function MembersPage() {
         },
       );
       const data = await res.json();
-      if (data.enrollmentDocId) {
+      if (data.success && data.enrollmentDocId) {
         setEnrollDocId(data.enrollmentDocId);
+        setEnrollStatus((s) => ({ ...s, status: 'success', message: data.message, scan: 3 }));
         // Update member biometric ID in store
         await updateMember(target.id, { biometricId });
         await fetchMembers();

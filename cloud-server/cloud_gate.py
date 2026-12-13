@@ -73,6 +73,15 @@ def membership_allows_access(data, today, explicit_unblock=False):
     return not (start and today < start) and not (expiry and today > expiry)
 
 
+EXPLICIT_HOLDS = {'frozen', 'blocked', 'blacklisted', 'suspended', 'cancelled', 'canceled'}
+
+
+def staff_hold(data):
+    """Freeze / block actions taken by staff; enforced even when auto block is off."""
+    statuses = {str(data.get(k) or '').strip().casefold() for k in ('status', 'membershipStatus')}
+    return bool(statuses & EXPLICIT_HOLDS) or data.get('isBlocked') is True or data.get('blacklisted') is True
+
+
 class State:
     """Data that must survive a restart, including fingerprint templates."""
 
@@ -80,14 +89,15 @@ class State:
         self.path = Path(path)
         self.lock = threading.RLock()
         self.users, self.templates, self.blocked, self.stamps, self.seen = {}, {}, {}, {}, {}
+        self.doomed = {}  # IDs to delete once the terminal is reachable
         if self.path.exists():
             saved = json.loads(self.path.read_text(encoding='utf-8'))
-            for name in ('users', 'templates', 'blocked', 'stamps', 'seen'):
+            for name in ('users', 'templates', 'blocked', 'stamps', 'seen', 'doomed'):
                 getattr(self, name).update(saved.get(name, {}))
 
     def save(self):
         with self.lock:
-            data = {n: getattr(self, n) for n in ('users', 'templates', 'blocked', 'stamps', 'seen')}
+            data = {n: getattr(self, n) for n in ('users', 'templates', 'blocked', 'stamps', 'seen', 'doomed')}
             temp = self.path.with_suffix('.tmp')
             descriptor = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(descriptor, 'w', encoding='utf-8') as handle:
@@ -122,6 +132,8 @@ class Bridge:
         self.access_lock = threading.Lock()
         self.events = []
         self.claimed = set()
+        self.roster_changed = threading.Event()
+        self.asked_for_users = False
 
     # ── device command queue ────────────────────────────────────────────
     def log(self, message):
@@ -182,10 +194,37 @@ class Bridge:
                 command.code = code
                 command.done.set()
 
+    def request_users(self):
+        """Once per run, asks the terminal to upload everyone it already holds."""
+        with self.lock:
+            if self.asked_for_users:
+                return
+            self.asked_for_users = True
+            for text in ('DATA QUERY USERINFO', 'DATA QUERY FINGERTMP'):
+                self.next_number += 1
+                self.queued.append(Command(self.next_number, text, 600))
+
+    def publish_users(self, pins):
+        """Keeps the CRM's deviceUsers list in step with the terminal."""
+        if self.db is None:
+            return
+        for pin in pins:
+            ref = self.db.collection('deviceUsers').document(f'dev_{self.device_id}_usr_{pin}')
+            user = self.state.users.get(pin)
+            if user is None and pin not in self.state.templates:
+                ref.delete()
+                continue
+            user = user or {}
+            count = len(self.state.templates.get(pin, {}))
+            status = 'Blocked' if pin in self.state.blocked else 'Enrolled' if count else 'Card Only' if self.has_card(pin) else 'No Fingerprint'
+            ref.set({'deviceId': self.device_id, 'deviceName': 'ESSL K90 Pro', 'userId': int(pin), 'uid': int(pin),
+                     'userName': user.get('name', ''), 'privilege': int(user.get('pri') or 0),
+                     'fingerprintsCount': count, 'enrollmentStatus': status, 'lastActivity': utc_iso()}, merge=True)
+
     # ── data uploaded by the terminal ───────────────────────────────────
     def device_data(self, body):
         """Stores user records and fingerprint templates sent by the terminal."""
-        changed = False
+        changed = set()
         for line in body.splitlines():
             kind, _, rest = line.partition(' ')
             values = fields_of(rest)
@@ -195,7 +234,7 @@ class Bridge:
             if kind == 'USER':
                 with self.state.lock:
                     self.state.users[pin] = {k: values.get(k, '') for k in ('name', 'pri', 'passwd', 'card', 'grp')}
-                changed = True
+                changed.add(pin)
             elif kind == 'FP' and values.get('tmp'):
                 with self.state.lock:
                     self.state.templates.setdefault(pin, {})[values.get('fid', '0')] = {
@@ -203,11 +242,15 @@ class Bridge:
                         'valid': values.get('valid', '1'),
                         'tmp': values['tmp'],
                     }
-                changed = True
+                changed.add(pin)
         if changed:
             self.state.save()
             with self.template_arrived:
                 self.template_arrived.notify_all()
+            try:
+                self.publish_users(changed)
+            except Exception as error:
+                logging.error(f'Could not update the CRM device user list: {error}')
 
     def wait_for_template(self, pin, fid, previous, timeout):
         """Waits for a template that differs from the one held before."""
@@ -254,6 +297,7 @@ class Bridge:
         with self.state.lock:
             self.state.blocked.pop(pin, None)
         self.state.save()
+        self.publish_users([pin])
         self.log(f'Fingerprint enrolled for ID {pin} ({clean(name)}).')
         return int(fid)
 
@@ -277,6 +321,7 @@ class Bridge:
             with self.state.lock:
                 self.state.blocked[pin] = {'at': utc_iso(), 'by': by}
             self.state.save()
+        self.publish_users([pin])
         self.log(f'ID {pin} blocked (removed from device, fingerprint saved on server).')
 
     def unblock(self, pin, name=''):
@@ -294,6 +339,7 @@ class Bridge:
             with self.state.lock:
                 self.state.blocked.pop(pin, None)
             self.state.save()
+        self.publish_users([pin])
         self.log(f'ID {pin} unblocked.')
 
     def delete(self, pin):
@@ -303,9 +349,10 @@ class Bridge:
         with self.access_lock:
             self.run(f'DATA DELETE USERINFO PIN={pin}')
             with self.state.lock:
-                for store in (self.state.users, self.state.templates, self.state.blocked):
+                for store in (self.state.users, self.state.templates, self.state.blocked, self.state.doomed):
                     store.pop(pin, None)
             self.state.save()
+        self.publish_users([pin])
         self.log(f'ID {pin} deleted from device and server.')
 
     # ── attendance ──────────────────────────────────────────────────────
@@ -349,8 +396,9 @@ class Bridge:
             status = 'unmapped'
         elif not membership_allows_access(data, local.date()):
             expiry = parse_membership_date(data.get('expiryDate') or data.get('membershipExpiryDate') or data.get('endDate'))
-            status = 'expired' if expiry and local.date() > expiry else 'denied'
-            reason = 'Membership expired or access blocked'
+            frozen = 'frozen' in {str(data.get(k) or '').casefold() for k in ('status', 'membershipStatus')}
+            status = 'frozen' if frozen else 'expired' if expiry and local.date() > expiry else 'denied'
+            reason = {'frozen': 'Membership is frozen', 'expired': 'Membership has expired'}.get(status, 'Access is blocked')
         self.log(f'Punch: {name} (ID {pin}) {status}')
         if self.db is None:
             return
@@ -366,18 +414,34 @@ class Bridge:
             'timestamp': stamp, 'checkIn': stamp, 'checkOut': None, 'status': status, 'reason': reason,
             'method': 'biometric', 'membership': data.get('plan', 'Standard Membership'), 'createdAt': stamp,
         }
+        live = {'id': f'{pin}_{stamp}', 'timestamp': stamp, 'biometricId': pin, 'status': status, 'reason': reason,
+                'memberName': name, 'memberId': '' if collection is None else doc_id,
+                'collection': collection or '', 'memberCode': record['memberCode'],
+                'avatarUrl': record['avatarUrl'], 'plan': data.get('plan') or data.get('role') or '',
+                'expiryDate': str(data.get('expiryDate') or data.get('membershipExpiryDate') or '')[:10],
+                'phone': data.get('phone', '')}
         day = self.db.collection('attendance').document(day_id)
         existing = day.get()
         before = (existing.to_dict() or {}) if existing.exists else {}
         if before.get('status') in ('granted', 'completed') and before.get('checkIn') and status == 'granted':
+            live['status'], live['firstCheckIn'] = 'already_inside', before['checkIn']
             start = datetime.fromisoformat(str(before['checkIn']).replace('Z', '+00:00'))
             start = start if start.tzinfo else start.replace(tzinfo=timezone.utc)
             if (local - start).total_seconds() >= 600:
                 day.set({'checkOut': stamp, 'status': 'completed', 'updatedAt': stamp}, merge=True)
+                live['status'] = 'checked_out'
         else:
             day.set(record, merge=True)
             self.db.collection('attendance_logs').document(
                 f'log_{self.device_id}_{pin}_{int(local.timestamp())}').set(record)
+        if collection == 'employees':
+            staff = self.db.collection('employeeAttendance').document(f'att_{doc_id}_{local:%Y-%m-%d}')
+            if staff.get().exists:
+                staff.set({'checkOut': stamp}, merge=True)
+            else:
+                staff.set({'employeeId': doc_id, 'employeeName': name, 'biometricId': pin, 'date': f'{local:%Y-%m-%d}',
+                           'timestamp': stamp, 'checkIn': stamp, 'checkOut': None, 'method': 'biometric'})
+        self.db.collection('device_testing').document('live_punch').set(live)
         self.db.collection('device_testing').document('control').set({'lastPunchDetails': {
             'biometricId': pin, 'timestamp': f'{local:%Y-%m-%d %H:%M:%S}',
             'device': 'Main Gate', 'syncResult': 'Success' if status == 'granted' else 'Failed'}}, merge=True)
@@ -441,7 +505,14 @@ class Bridge:
             elif command == 'set_user_access':
                 self.set_access(doc_id, target, pin, name, data.get('enabled') is True, push)
             elif command == 'delete_biometric':
-                self.delete(pin)
+                try:
+                    self.delete(pin)
+                except RuntimeError as error:  # Offline or busy: keep trying, never forget a removal.
+                    with self.state.lock:
+                        self.state.doomed[pin] = utc_iso()
+                    self.state.save()
+                    self.log(str(error))
+                    return push('success', f'{name} will be removed as soon as the device connects.')
                 if target and target.get().exists:
                     target.set({'biometricEnrolled': False, 'fingerprintStatus': 'not_enrolled'}, merge=True)
                 push('success', f'Biometric data deleted for {name}')
@@ -481,8 +552,18 @@ class Bridge:
         push('success', f"Access {'enabled' if enabled else 'disabled'} for {name}.", enabled=enabled)
 
     def apply_membership_policy(self):
-        """Removes expired or blocked members and restores renewed ones."""
-        if not self.online() or self.records_ready < {'members', 'employees'}:
+        """Removes frozen/blocked (and, with auto block, expired) people; restores them afterwards."""
+        if not self.online():
+            return
+        for pin in list(self.state.doomed):
+            if time.time() < self.retry_after.get(pin, 0):
+                continue
+            try:
+                self.delete(pin)
+            except RuntimeError as error:
+                self.retry_after[pin] = time.time() + 300
+                self.log(str(error))
+        if self.records_ready < {'members', 'employees'}:
             return
         allowed, names = {}, {}
         today = datetime.now(self.tz).date()
@@ -490,7 +571,8 @@ class Bridge:
             for data in list(self.records[collection].values()):
                 pin = valid_pin(data.get('biometricId') or data.get('deviceUserId'))
                 if pin:
-                    allowed[pin] = allowed.get(pin, True) and membership_allows_access(data, today)
+                    ok = not staff_hold(data) and (not self.auto_block or membership_allows_access(data, today))
+                    allowed[pin] = allowed.get(pin, True) and ok
                     names[pin] = data.get('name', '')
         for pin, ok in allowed.items():
             blocked = self.state.blocked.get(pin)
@@ -499,12 +581,12 @@ class Bridge:
                 wanted = bool(blocked) and blocked['by'] == 'policy'
             else:  # Never remove a terminal administrator automatically.
                 wanted = not blocked and user is not None and user.get('pri', '0') in ('', '0')
-            if not wanted or time.time() < self.retry_after.get(pin, 0):
+            if not wanted or time.time() < self.retry_after.get((pin, ok), 0):
                 continue
             try:
                 self.unblock(pin, names[pin]) if ok else self.block(pin, by='policy')
             except RuntimeError as error:
-                self.retry_after[pin] = time.time() + 3600
+                self.retry_after[(pin, ok)] = time.time() + 600
                 self.log(str(error))
 
     # ── background work ─────────────────────────────────────────────────
@@ -540,6 +622,7 @@ class Bridge:
                     else:
                         self.records[collection][change.document.id] = change.document.to_dict() or {}
                 self.records_ready.add(collection)
+                self.roster_changed.set()
             return on_change
 
         for collection in ('members', 'employees'):
@@ -555,9 +638,18 @@ class Bridge:
                     logging.error(f'{function.__name__} failed: {error}')
                 time.sleep(seconds)
 
+        def enforce():
+            while True:  # Runs right after a CRM change (freeze, renew) and every 30s.
+                self.roster_changed.wait(30)
+                self.roster_changed.clear()
+                try:
+                    self.apply_membership_policy()
+                except Exception as error:
+                    logging.error(f'Access policy failed: {error}')
+                time.sleep(2)
+
         spawn(repeat, self.heartbeat, 12)
-        if self.auto_block:
-            spawn(repeat, self.apply_membership_policy, 60)
+        spawn(enforce)
 
 
 PANEL_PAGE = """<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -622,9 +714,13 @@ def make_handler(bridge, serials, password, allowed_ips=()):
                 logging.warning(f'Rejected device SN="{clean(serial, 40)}" from {address}. '
                                 'Add the serial to ALLOWED_SERIALS if it is yours.')
                 return self.reply(403, 'Forbidden')
-            if not bridge.online():
+            returned = not bridge.online()
+            if returned:
                 bridge.log(f'Device {serial} connected from {address}.')
             bridge.last_seen, bridge.device_ip, bridge.serial = time.time(), address, serial
+            if returned:  # Apply anything that was waiting for the terminal right away.
+                bridge.roster_changed.set()
+            bridge.request_users()
 
             if path == '/iclock/cdata' and method == 'GET':
                 stamps = bridge.state.stamps

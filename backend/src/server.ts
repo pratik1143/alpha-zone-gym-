@@ -10,7 +10,7 @@ import { startPresenceJob } from './jobs/presence';
 import { initQueueJob } from './jobs/whatsappQueue.job';
 import { startFollowupAutomationJob } from './jobs/followupAutomation.job';
 import { startEnrollFingerprint } from './controllers/device.controller';
-import { getLocalIpAddress, triggerGateUnlock } from './controllers/attendance.controller';
+import { getLocalIpAddress } from './controllers/attendance.controller';
 import { getNextAvailableBiometricId, isValidDeviceBiometricId } from './services/biometricId.service';
 
 // Trigger reload after Firestore activation by user
@@ -45,13 +45,6 @@ app.use('/api', router);
 app.get('/health', (req: express.Request, res: express.Response) => {
   res.json({ status: 'healthy', service: 'alpha-zone-os-api', timestamp: new Date().toISOString() });
 });
-
-// Directly mount unauthenticated LAN Gate Unlock & Biometric Enrollment endpoints
-app.post('/api/attendance/gate-unlock', triggerGateUnlock);
-app.post('/api/gate/open', triggerGateUnlock);
-app.post('/api/attendance/unlock', triggerGateUnlock);
-app.post('/gate/open', triggerGateUnlock);
-app.post('/gate-unlock', triggerGateUnlock);
 
 app.post('/api/gate/enroll-fingerprint', startEnrollFingerprint);
 app.post('/api/devices/biometric/enroll-fingerprint', startEnrollFingerprint);

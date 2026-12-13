@@ -7,7 +7,7 @@ import {
   deleteMember, toggleFreezeMember, resetMemberPassword, sendMemberCredentials, renewMembership,
   upgradeMembership
 } from '../controllers/member.controller';
-import { getAttendanceFeed, createCheckIn, checkoutLog, triggerGateUnlock, getGateStatus, getAccessLogs, getDoorStatus, getDashboardAnalyticsFeed, getAttendanceSummaryFeed } from '../controllers/attendance.controller';
+import { getLivePunch, getAttendanceFeed, createCheckIn, checkoutLog, triggerGateUnlock, getGateStatus, getAccessLogs, getDoorStatus, getDashboardAnalyticsFeed, getAttendanceSummaryFeed } from '../controllers/attendance.controller';
 import { getDevices, createDevice, updateDevice, deleteDevice, getDeviceLogs, triggerSimulationTap, restartDevice, queueConnectionTest, queueReadUsers, queueReadAttendance, getTesterStatus, queueSyncFirebase, queueImportUsers, startEnrollFingerprint, deleteEnrollment, syncMemberToDevice, setBiometricAccess, getEnrollmentStatus, getEnrollmentCommandStatus, getPythonStatus, getLatestPunch, autoMapAllBiometrics } from '../controllers/device.controller';
 import { getInvoices, createInvoice, updateInvoice, deleteInvoice, markPaymentPaid } from '../controllers/billing.controller';
 import { 
@@ -35,11 +35,6 @@ router.post('/auth/login', loginUser);
 router.get('/python/status', getPythonStatus);
 router.get('/system/health', getPythonStatus);
 router.get('/gate/status', getGateStatus);
-
-// Unauthenticated Gate Unlock Endpoints (for Gym LAN Terminal & Quick Open)
-router.post('/gate/open', triggerGateUnlock);
-router.post('/attendance/gate-unlock', triggerGateUnlock);
-router.post('/attendance/unlock', triggerGateUnlock);
 
 // Protect all CRM / dashboard operations
 router.use(authenticateToken);
@@ -81,10 +76,14 @@ router.post('/members/:id/upgrade', upgradeMembership);
 router.get('/analytics/dashboard', getDashboardAnalyticsFeed);
 router.get('/attendance', getAttendanceFeed);
 router.get('/attendance/latest-punch', getLatestPunch);
+router.get('/attendance/live-punch', getLivePunch);
 router.get('/attendance/summary/:memberId', getAttendanceSummaryFeed);
 router.post('/attendance/checkin', createCheckIn);
 router.put('/attendance/checkout/:id', checkoutLog);
 router.post('/attendance/unlock', triggerGateUnlock);
+// The door is on the internet now, so opening it always needs a login.
+router.post('/attendance/gate-unlock', triggerGateUnlock);
+router.post('/gate/open', triggerGateUnlock);
 router.get('/access-control/logs', getAccessLogs);
 router.get('/access-control/doors', getDoorStatus);
 

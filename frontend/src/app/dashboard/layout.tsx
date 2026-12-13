@@ -22,6 +22,7 @@ import UniversalSearchBar from './components/UniversalSearchBar';
 import LiveTimeCard from './components/LiveTimeCard';
 import SoftwareFooter from './components/SoftwareFooter';
 import MobileBottomNav from './components/MobileBottomNav';
+import LivePunchPopup from './components/LivePunchPopup';
 import AddMemberModal from './members/components/AddMemberModal';
 import './mobile-dashboard.css';
 
@@ -740,6 +741,7 @@ export default function DashboardLayout({
         )}
       </AnimatePresence>
     <MobileBottomNav onOpenAddMember={() => setIsMobileAddModalOpen(true)} />
+    <LivePunchPopup onPunch={playDingSound} />
     <AddMemberModal isOpen={isMobileAddModalOpen} onClose={() => setIsMobileAddModalOpen(false)} />
     </div>
   );

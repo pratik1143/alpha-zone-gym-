@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { admin, isFirebaseInitialized } from '../firebase';
-
+import { getNextAvailableBiometricId } from '../services/biometricId.service';
 const defaultEmployeesList = [
   {
     name: 'Sourav Arora',
@@ -128,15 +128,9 @@ export const createEmployee = async (req: Request, res: Response) => {
     
     // Auto generate biometricId if not provided or set to 'auto'
     if (!employeeData.biometricId || employeeData.biometricId === 'auto') {
-      const snap = await firestore.collection('employees').get();
-      let maxId = 500; // Employees start from 500 to keep separate from members
-      snap.forEach(doc => {
-        const bid = Number(doc.data().biometricId);
-        if (!isNaN(bid) && bid > maxId) {
-          maxId = bid;
-        }
-      });
-      employeeData.biometricId = maxId + 1;
+      // Members, staff and the terminal share one ID range; a separate staff
+      // counter would reuse member IDs and enrollment would be refused.
+      employeeData.biometricId = await getNextAvailableBiometricId();
     } else {
       employeeData.biometricId = Number(employeeData.biometricId);
     }
@@ -179,6 +173,19 @@ export const deleteEmployee = async (req: Request, res: Response) => {
     }
     const { id } = req.params;
     const firestore = admin.firestore();
+    const record = (await firestore.collection('employees').doc(id).get()).data() || {};
+    if (record.biometricId) {
+      // Without this the deleted person's fingerprint would still open the gate.
+      await firestore.collection('biometric_enrollment').doc(`del_${id}_${Date.now()}`).set({
+        command: 'delete_biometric',
+        status: 'pending',
+        memberId: id,
+        memberName: record.name || 'Staff',
+        isEmployee: true,
+        biometricId: Number(record.biometricId),
+        createdAt: new Date().toISOString()
+      });
+    }
     await firestore.collection('employees').doc(id).delete();
     res.json({ success: true });
   } catch (error: any) {

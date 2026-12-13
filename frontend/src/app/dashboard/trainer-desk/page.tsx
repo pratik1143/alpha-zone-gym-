@@ -223,8 +223,9 @@ export default function TrainerDeskPage() {
         body: JSON.stringify({ memberId: trainer.id, memberName: trainer.name, biometricId: Number(biometricId), fingerIndex: 0 }),
       });
       const data = await res.json();
-      if (data.enrollmentDocId) {
+      if (data.success && data.enrollmentDocId) {
         setEnrollDocId(data.enrollmentDocId);
+        setEnrollStatus((s) => ({ ...s, status: 'success', message: data.message, scan: 3 }));
         await API.put(`/trainers/${trainer.id}`, { biometricId: Number(biometricId) });
         loadTrainersList();
       } else {

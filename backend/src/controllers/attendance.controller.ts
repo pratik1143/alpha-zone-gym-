@@ -28,6 +28,18 @@ export const getDashboardAnalyticsFeed = async (req: Request, res: Response) => 
   }
 };
 
+/** The newest scan at the gate, written by cloud-server/ for the dashboard popup. */
+export const getLivePunch = async (req: Request, res: Response) => {
+  try {
+    const firestore = getFirestoreDb();
+    if (!firestore) return res.json({ punch: null });
+    const snap = await firestore.collection('device_testing').doc('live_punch').get();
+    res.json({ punch: snap.exists ? snap.data() : null, serverTime: new Date().toISOString() });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
 export const getAttendanceSummaryFeed = async (req: Request, res: Response) => {
   try {
     const { memberId } = req.params;

@@ -1184,6 +1184,19 @@ export const mapBiometricUser = async (req: Request, res: Response) => {
 export const getDeviceUsers = async (req: Request, res: Response) => {
   try {
     if (isFirebaseInitialized && admin) {
+      // The cloud gate server publishes the terminal's users to deviceUsers.
+      const mode = await admin.firestore().collection('device_testing').doc('control').get();
+      if (mode.data()?.cloudMode === true) {
+        const cloud = await admin.firestore().collection('deviceUsers').get();
+        return res.json(cloud.docs.map((doc: any) => {
+          const user = doc.data();
+          return {
+            userId: String(user.userId), name: user.userName || '', privilege: user.privilege || 0,
+            fingerprintCount: user.fingerprintsCount || 0, card: '',
+            status: user.enrollmentStatus === 'Blocked' ? 'blocked' : 'active'
+          };
+        }));
+      }
       const snap = await admin.firestore().collection('device_users').get();
       if (snap.empty) {
         const defaultDeviceUsers = [
