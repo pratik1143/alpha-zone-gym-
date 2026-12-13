@@ -241,7 +241,13 @@ export const getGateStatus = async (req: Request, res: Response) => {
     const devicePort = Number(process.env.EASYBIO_DEVICE_PORT || 4370);
     const serverIp = getLocalIpAddress();
     const serverPort = process.env.PORT || '8000';
-    const connected = await new Promise<boolean>((resolve) => {
+    const firestore = getFirestoreDb();
+    const control = firestore ? (await firestore.collection('device_testing').doc('control').get()).data() : undefined;
+    // In cloud mode the terminal calls cloud-server/, so it cannot be probed by
+    // IP from here; its heartbeat says whether the terminal is there.
+    const connected = control?.cloudMode === true
+      ? control.esslConnected === true && Date.now() - Date.parse(control.lastHeartbeat || '') < 120000
+      : await new Promise<boolean>((resolve) => {
       const socket = new net.Socket();
       let result = false;
       socket.setTimeout(1500);

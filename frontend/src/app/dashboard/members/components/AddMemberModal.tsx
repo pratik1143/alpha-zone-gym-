@@ -223,6 +223,7 @@ export default function AddMemberModal({ isOpen, onClose, initialBiometricId = '
   const [isRefreshingBiometricId, setIsRefreshingBiometricId] = useState(false);
   const [enrollStatus, setEnrollStatus] = useState<'idle' | 'enrolling' | 'success' | 'failed'>('idle');
   const [enrollMsg, setEnrollMsg] = useState('');
+  const [enrollAfterSave, setEnrollAfterSave] = useState(false);
 
   // Step 4: Membership Billing & Payment Section
   const [invoiceDate, setInvoiceDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
@@ -562,29 +563,24 @@ export default function AddMemberModal({ isOpen, onClose, initialBiometricId = '
   };
 
   // Biometric Enrollment Trigger
-  const handleStartBiometricEnrollment = async () => {
+  // The terminal can only enroll a saved member, so remember the choice and
+  // start the scan right after the member is created.
+  const handleStartBiometricEnrollment = () => {
     if (!validateBiometricId()) return;
-    setEnrollStatus('enrolling');
-    setEnrollMsg('Communicating with local biometric controller...');
+    setEnrollAfterSave(true);
+    toast.info('The fingerprint scan starts on the machine as soon as the member is saved.');
+    setStep(4);
+  };
 
+  const enrollSavedMember = async (memberId: string, memberName: string) => {
+    const id = `enroll-${memberId}`;
+    toast.loading(`Ask ${memberName} to scan the same finger 3 times on the machine...`, { id });
     try {
-      const resp = await API.post('/devices/enroll-user', {
-        userId: biometricId,
-        name: fullName || 'New Member',
-        privilege: 0
-      });
-
-      if (resp.data && resp.data.success) {
-        setEnrollStatus('success');
-        setEnrollMsg(`✓ Biometric ID #${biometricId} registered successfully!`);
-        toast.success('Biometric user enrolled successfully');
-      } else {
-        setEnrollStatus('failed');
-        setEnrollMsg(resp.data?.message || 'Terminal enrollment timed out. Biometric ID assigned for offline sync.');
-      }
-    } catch (e: any) {
-      setEnrollStatus('failed');
-      setEnrollMsg('Hardware terminal unreachable. Biometric ID saved locally.');
+      const res = await API.post('/devices/biometric/enroll-fingerprint', { memberId }, { timeout: 330000 });
+      if (!res.data?.success) throw new Error(res.data?.error);
+      toast.success(`Fingerprint enrolled for ${memberName}.`, { id });
+    } catch (error: any) {
+      toast.error(error?.response?.data?.error || error?.message || 'Enrollment failed. Retry from Gate Control.', { id });
     }
   };
 
@@ -800,6 +796,12 @@ export default function AddMemberModal({ isOpen, onClose, initialBiometricId = '
       const resData: any = await addMember(memberPayload);
 
       const createdMem = resData || memberPayload;
+
+      const createdId = resData?.member?.id || resData?.id;
+      if (enrollAfterSave && !biometricAlreadyOnDevice && createdId) {
+        void enrollSavedMember(createdId, resData?.member?.name || resData?.name || 'the member');
+      }
+      setEnrollAfterSave(false);
       const memInv = resData?.invoice || {
         invoiceNumber: memInvoiceNo,
         invoiceType: 'MEMBERSHIP',
@@ -1469,13 +1471,14 @@ export default function AddMemberModal({ isOpen, onClose, initialBiometricId = '
                       className="px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl text-xs font-black transition-all shadow-md border-none cursor-pointer inline-flex items-center gap-2"
                     >
                       <Fingerprint size={16} />
-                      <span>{biometricAlreadyOnDevice ? 'LINK EXISTING ID & CONTINUE' : enrollStatus === 'enrolling' ? 'Connecting Scanner...' : 'ENROLL NOW'}</span>
+                      <span>{biometricAlreadyOnDevice ? 'LINK EXISTING ID & CONTINUE' : 'ENROLL AFTER SAVE'}</span>
                     </button>
 
                     {!biometricAlreadyOnDevice && <button
                       type="button"
                       onClick={() => {
-                        toast.info('Fingerprint enrollment skipped. You can enroll later from Local IP Terminal.');
+                        setEnrollAfterSave(false);
+                        toast.info('Fingerprint enrollment skipped. You can enroll later from Gate Control.');
                         setStep(4);
                       }}
                       className="px-5 py-3 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-2xl text-xs font-black transition-all border-none cursor-pointer inline-flex items-center gap-1.5"

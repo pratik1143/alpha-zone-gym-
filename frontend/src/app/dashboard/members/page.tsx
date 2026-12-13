@@ -412,7 +412,7 @@ export default function MembersPage() {
   };
 
   const BACKEND_URL =
-    process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000/api";
+    process.env.NEXT_PUBLIC_BACKEND_URL || API.defaults.baseURL;
 
   // Get Firebase ID token — always fresh from Firebase Auth
   const getToken = async (): Promise<string> => {

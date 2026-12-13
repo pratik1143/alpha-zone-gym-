@@ -718,7 +718,6 @@ function AddEmployeeWizard({ onClose, onSuccess }: { onClose: () => void; onSucc
   const [device, setDevice] = useState('ESSL K90 Pro');
   const [biometricIdType, setBiometricIdType] = useState<'auto' | 'manual'>('auto');
   const [manualBiometricId, setManualBiometricId] = useState('');
-  const [enrollStatus, setEnrollStatus] = useState<'idle' | 'scanning' | 'success'>('idle');
 
   const validateForm = () => {
     if (role === 'Trainer') {
@@ -752,14 +751,6 @@ function AddEmployeeWizard({ onClose, onSuccess }: { onClose: () => void; onSucc
     } else {
       toast.error('Please fix errors highlighted in red');
     }
-  };
-
-  const handleEnrollFingerprint = () => {
-    setEnrollStatus('scanning');
-    setTimeout(() => {
-      setEnrollStatus('success');
-      toast.success('Fingerprint enrolled successfully!');
-    }, 2500);
   };
 
   const handleSubmit = async () => {
@@ -1083,32 +1074,15 @@ function AddEmployeeWizard({ onClose, onSuccess }: { onClose: () => void; onSucc
                 </div>
               )}
 
-              {/* Fingerprint Enrollment Simulation */}
+              {/* Fingerprint enrollment happens on the machine, after the record exists */}
               <div className="border border-slate-150 rounded-2xl p-4 flex justify-between items-center bg-slate-50/50">
                 <div>
                   <h4 className="text-[10px] font-extrabold text-slate-800 uppercase tracking-wider">Enroll Fingerprint</h4>
-                  <p className="text-[9px] text-slate-400 font-semibold mt-0.5">Initialize biometric hardware enrollment scan</p>
+                  <p className="text-[9px] text-slate-400 font-semibold mt-0.5">Save first, then open Gate Control and tap Enroll for this staff member.</p>
                 </div>
-                {enrollStatus === 'idle' && (
-                  <button 
-                    type="button" 
-                    onClick={handleEnrollFingerprint}
-                    className="px-3 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 border border-slate-300 rounded-xl text-[10px] font-bold cursor-pointer"
-                  >
-                    Start Scan
-                  </button>
-                )}
-                {enrollStatus === 'scanning' && (
-                  <div className="flex items-center gap-2 text-[10px] font-extrabold text-blue-600">
-                    <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
-                    Scanning Finger...
-                  </div>
-                )}
-                {enrollStatus === 'success' && (
-                  <span className="text-[9px] font-black text-emerald-600 uppercase bg-emerald-50 border border-emerald-100 px-2.5 py-1 rounded-full flex items-center gap-1">
-                    ✓ Enrolled
-                  </span>
-                )}
+                <a href="/dashboard/gate-control" className="px-3 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 border border-slate-300 rounded-xl text-[10px] font-bold">
+                  Gate Control
+                </a>
               </div>
             </div>
           )}

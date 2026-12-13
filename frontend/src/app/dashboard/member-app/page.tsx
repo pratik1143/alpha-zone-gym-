@@ -41,7 +41,7 @@ interface LoginLog {
   status: 'SUCCESS' | 'FAILED';
 }
 
-const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000';
+const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || String(API.defaults.baseURL).replace(/\/api$/, '');
 
 export default function MemberAppPage() {
   const { members: storeMembers, fetchMembers: fetchStoreMembers } = useGymStore();

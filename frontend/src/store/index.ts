@@ -576,7 +576,8 @@ export const useGymStore = create<GymStore>((set, get) => ({
     await API.post(`/members/${id}/send-credentials`);
   },
   enrollFingerprint: async (memberId) => {
-    await API.post('/devices/biometric/enroll-fingerprint', { memberId });
+    // Waits while the person scans their finger, far longer than the 5s default.
+    await API.post('/devices/biometric/enroll-fingerprint', { memberId }, { timeout: 330000 });
   },
   deleteBiometric: async (memberId) => {
     await API.post('/devices/biometric/delete', { memberId });

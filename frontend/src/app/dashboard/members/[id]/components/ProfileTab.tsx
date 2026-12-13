@@ -505,7 +505,7 @@ export default function ProfileTab({ member, onOpenRenewModal }: { member: any; 
               <p className="mt-1 text-xs text-amber-800">Ask the member to scan the same finger three times at the gym terminal to restore fingerprint entry.</p>
             </div>
             <a
-              href={`http://172.31.128.1:8000/gate-control?reenroll=${encodeURIComponent(String(member.biometricId || member.deviceUserId || ''))}`}
+              href="/dashboard/gate-control"
               target="_blank"
               rel="noreferrer"
               className="inline-flex shrink-0 items-center justify-center rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-black text-slate-950 hover:bg-amber-400"

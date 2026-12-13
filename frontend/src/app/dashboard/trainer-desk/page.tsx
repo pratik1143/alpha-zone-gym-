@@ -118,7 +118,7 @@ export default function TrainerDeskPage() {
     }
   };
 
-  const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000/api';
+  const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || API.defaults.baseURL;
   
   const getToken = async (): Promise<string> => {
     if (typeof window === 'undefined') return '';
