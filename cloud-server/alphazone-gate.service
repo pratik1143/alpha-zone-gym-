@@ -1,0 +1,16 @@
+[Unit]
+Description=Alpha Zone cloud gate server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=alphazone
+WorkingDirectory=/opt/alphazone
+EnvironmentFile=/opt/alphazone/.env
+ExecStart=/opt/alphazone/venv/bin/python cloud_gate.py
+Restart=always
+RestartSec=5
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

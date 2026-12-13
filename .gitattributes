@@ -1,2 +1,5 @@
 # Served to the gym PC from CRM Settings; cmd.exe needs CRLF
 *.bat text eol=crlf
+# Run on Linux
+*.sh text eol=lf
+*.service text eol=lf

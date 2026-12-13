@@ -401,7 +401,11 @@ export const startEnrollFingerprint = async (req: Request, res: Response) => {
     if (!nameStr) return res.status(409).json({ success: false, error: 'The selected CRM record has no name.' });
     const deviceIp = process.env.EASYBIO_DEVICE_IP || '192.168.18.11';
     const devicePort = Number(process.env.EASYBIO_DEVICE_PORT || 4370);
-    const isOnline = await checkDeviceSocket(deviceIp, devicePort, 2500);
+    // In cloud mode (cloud-server/) the terminal calls out to the cloud, so it
+    // cannot be probed by IP from here; the heartbeat below proves it is online.
+    const modeSnap = await firestore.collection('device_testing').doc('control').get();
+    const cloudMode = modeSnap.data()?.cloudMode === true;
+    const isOnline = cloudMode || await checkDeviceSocket(deviceIp, devicePort, 2500);
     if (!isOnline) return res.status(503).json({ success: false, status: 'DEVICE_OFFLINE', error: `Biometric device is unreachable at ${deviceIp}:${devicePort}.` });
 
     const deviceId = process.env.EASYBIO_DEVICE_ID || 'dev_k90_main';
@@ -426,8 +430,8 @@ export const startEnrollFingerprint = async (req: Request, res: Response) => {
       && heartbeat.esslConnected === true
       && Number.isFinite(heartbeatAt)
       && Date.now() - heartbeatAt < 120000
-      && String(heartbeat.deviceIp || '') === deviceIp
-      && Number(heartbeat.devicePort) === devicePort
+      && (cloudMode || (String(heartbeat.deviceIp || '') === deviceIp
+        && Number(heartbeat.devicePort) === devicePort))
       && device.status === 'connected';
     if (!serviceOnline) {
       return res.status(503).json({

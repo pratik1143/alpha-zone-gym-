@@ -42,3 +42,6 @@ flutter_sdk
 # Local secrets and member data
 backend/smtp_config.json
 device-service/device_cache.json
+cloud-server/state.json
+cloud-server/state.tmp
+cloud-server.zip

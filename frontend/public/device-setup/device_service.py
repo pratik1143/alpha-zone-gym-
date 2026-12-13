@@ -2569,6 +2569,7 @@ def python_heartbeat_loop():
             if db is not None:
                 try:
                     db.collection('device_testing').document('control').set({
+                        'cloudMode': False,
                         'pythonConnected': True,
                         'esslConnected': essl_ok,
                         'attendanceListenerRunning': listener_running,
