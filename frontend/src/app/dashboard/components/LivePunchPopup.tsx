@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import API from '@/services/api';
 import toast from '@/lib/toast';
 import { useGymStore } from '@/store';
+import { resolveAvatarUrl } from '@/lib/avatar';
 
 const LOOKS: Record<string, { title: string; color: string }> = {
   granted: { title: 'Welcome', color: '#16a34a' },
@@ -32,7 +33,7 @@ export default function LivePunchPopup({ onPunch }: { onPunch?: () => void }) {
     const poll = async () => {
       if (document.visibilityState === 'visible') {
         try {
-          const { data } = await API.get('/attendance/live-punch');
+          const { data } = await API.get('/attendance/live-punch', { params: { seen: lastId.current } });
           const next = data?.punch;
           if (next?.id && next.id !== lastId.current) {
             lastId.current = next.id;
@@ -97,10 +98,15 @@ export default function LivePunchPopup({ onPunch }: { onPunch?: () => void }) {
         <button type="button" onClick={() => setPunch(null)} aria-label="Close" style={{ cursor: 'pointer' }}>✕</button>
       </div>
       <div style={{ padding: 16, display: 'flex', gap: 12, alignItems: 'center' }}>
-        {punch.avatarUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={punch.avatarUrl} alt="" width={64} height={64} style={{ borderRadius: 12, objectFit: 'cover' }} />
-        ) : null}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={resolveAvatarUrl(punch)}
+          onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/gym_logo.png'; }}
+          alt={punch.memberName}
+          width={96}
+          height={96}
+          style={{ width: 96, height: 96, borderRadius: 16, objectFit: 'cover', flexShrink: 0, border: `3px solid ${look.color}`, background: '#f1f5f9' }}
+        />
         <div style={{ fontSize: 13 }}>
           <div style={{ fontSize: 17, fontWeight: 800 }}>{punch.memberName}</div>
           <div>{[punch.memberCode, punch.plan].filter(Boolean).join(' · ')}</div>

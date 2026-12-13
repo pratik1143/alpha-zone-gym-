@@ -28,13 +28,164 @@ export const getDashboardAnalyticsFeed = async (req: Request, res: Response) => 
   }
 };
 
+// The newest scan is kept in memory by a listener, so screens can ask every few
+// seconds without a database read each time.
+let latestScan: any = null;
+let scanListener: Promise<void> | null = null;
+let scanPhoto: { id: string; url: string } = { id: '', url: '' };
+
+const watchLatestScan = (firestore: any) => {
+  if (!scanListener) {
+    scanListener = new Promise<void>((resolve, reject) => {
+      firestore.collection('device_testing').doc('live_punch').onSnapshot(
+        (snap: any) => { latestScan = snap.exists ? snap.data() : null; resolve(); },
+        (error: any) => { scanListener = null; reject(error); }
+      );
+    });
+  }
+  return scanListener;
+};
+
 /** The newest scan at the gate, written by cloud-server/ for the dashboard popup. */
 export const getLivePunch = async (req: Request, res: Response) => {
   try {
     const firestore = getFirestoreDb();
     if (!firestore) return res.json({ punch: null });
-    const snap = await firestore.collection('device_testing').doc('live_punch').get();
-    res.json({ punch: snap.exists ? snap.data() : null, serverTime: new Date().toISOString() });
+    await watchLatestScan(firestore);
+    let punch = latestScan;
+    // The photo is only sent for a scan this screen has not shown yet.
+    if (punch && punch.id !== req.query.seen) {
+      if (scanPhoto.id !== punch.id) {
+        const person = punch.memberId && punch.collection
+          ? (await firestore.collection(punch.collection).doc(punch.memberId).get()).data()
+          : null;
+        const url = person?.profilePhotoUrl || person?.photoURL || person?.photoUrl || person?.photo ||
+          person?.avatarUrl || person?.avatar || person?.image || '';
+        scanPhoto = { id: punch.id, url };
+      }
+      punch = { ...punch, avatarUrl: scanPhoto.url || punch.avatarUrl || '', gender: punch.gender || '' };
+    } else if (punch) {
+      punch = { id: punch.id, timestamp: punch.timestamp };
+    }
+    res.json({ punch, serverTime: new Date().toISOString() });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+/**
+ * Gate records for one member or staff member (?memberId=), or the latest ones.
+ * Scans are in `attendance`; manual check-ins are in `attendance_logs`.
+ */
+export const getAttendanceRecords = async (req: Request, res: Response) => {
+  try {
+    const firestore = getFirestoreDb();
+    if (!firestore) return res.json(await db.getAttendance());
+
+    const iso = (value: any) => (value && typeof value.toDate === 'function' ? value.toDate().toISOString() : value);
+    const read = (snap: any) => snap.docs.map((doc: any) => {
+      const data = doc.data();
+      // Uploaded photos are stored inside the record and would make this list huge.
+      if (String(data.avatarUrl || '').startsWith('data:')) delete data.avatarUrl;
+      return { ...data, id: doc.id, checkIn: iso(data.checkIn), checkOut: iso(data.checkOut), timestamp: iso(data.timestamp) };
+    });
+
+    // Every first scan is stored in both places; keep the `attendance` copy,
+    // which also has the check-out and any later correction.
+    const merge = (scans: any[], logs: any[]) => {
+      const seen = new Set(scans.map((row: any) => `${row.memberId}_${row.checkIn}`));
+      return scans.concat(logs.filter((row: any) => !seen.has(`${row.memberId}_${row.checkIn}`)));
+    };
+
+    const memberId = String(req.query.memberId || '').trim();
+    if (!memberId) {
+      const [scans, manual] = await Promise.all([
+        firestore.collection('attendance').orderBy('checkIn', 'desc').limit(500).get(),
+        firestore.collection('attendance_logs').orderBy('checkIn', 'desc').limit(200).get()
+      ]);
+      return res.json(merge(read(scans), read(manual)).sort((a: any, b: any) => String(b.checkIn || '').localeCompare(String(a.checkIn || ''))));
+    }
+
+    let person: any = (await firestore.collection('members').doc(memberId).get()).data();
+    if (!person) person = (await firestore.collection('employees').doc(memberId).get()).data() || {};
+    const pin = String(person.biometricId || person.deviceUserId || '').trim();
+    // Only exact IDs: matching by name or number fragments showed other people's visits.
+    const keys = Array.from(new Set([memberId, String(person.memberId || '').trim(), pin ? `unmapped_${pin}` : ''].filter(Boolean)));
+    const load = async (collection: string) =>
+      (await Promise.all(keys.map(key => firestore.collection(collection).where('memberId', '==', key).get()))).flatMap(read);
+    const [scans, logs] = await Promise.all([load('attendance'), load('attendance_logs')]);
+    // Scans made before the ID was linked to this person count as visits too.
+    res.json(merge(scans, logs).map((row: any) => (row.status === 'unmapped' ? { ...row, status: 'granted' } : row)));
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+const kolkataDay = (date: Date) => date.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+
+/** Marks a member or staff member present from the website, like a scan at the gate. */
+export const manualCheckIn = async (req: Request, res: Response) => {
+  try {
+    const firestore = getFirestoreDb();
+    if (!firestore) return res.status(503).json({ error: 'Database is not connected' });
+    const personId = String(req.body.personId || '').trim();
+    if (!personId) return res.status(400).json({ error: 'Choose a member or staff member' });
+
+    let collection = 'members';
+    let person: any = (await firestore.collection(collection).doc(personId).get()).data();
+    if (!person) {
+      collection = 'employees';
+      person = (await firestore.collection(collection).doc(personId).get()).data();
+    }
+    if (!person) return res.status(404).json({ error: 'Person not found' });
+
+    const now = new Date();
+    const stamp = now.toISOString();
+    const dayId = `att_${personId}_${kolkataDay(now)}`;
+    const day = firestore.collection('attendance').doc(dayId);
+    const before: any = (await day.get()).data();
+    if (before?.checkIn && (before.status === 'granted' || before.status === 'completed')) {
+      return res.json({ success: true, alreadyIn: true, checkIn: before.checkIn });
+    }
+
+    const isStaff = collection === 'employees';
+    const pin = String(person.biometricId || person.deviceUserId || '');
+    await day.set({
+      docId: dayId, attendanceId: dayId, memberId: personId, memberName: person.name || 'Gym Member',
+      memberCode: person.memberId || person.employeeId || '', biometricId: pin, deviceUserId: pin,
+      phone: person.phone || '', branch: person.branch || 'Main Branch', type: isStaff ? 'Staff' : 'Member',
+      timestamp: stamp, checkIn: stamp, checkOut: null, status: 'granted', reason: '', method: 'manual', createdAt: stamp
+    }, { merge: true });
+
+    if (isStaff) {
+      await firestore.collection('employeeAttendance').doc(dayId).set({
+        employeeId: personId, employeeName: person.name || '', biometricId: pin, date: kolkataDay(now),
+        timestamp: stamp, checkIn: stamp, checkOut: null, method: 'manual'
+      }, { merge: true });
+    }
+    res.json({ success: true, checkIn: stamp });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+export const manualCheckOut = async (req: Request, res: Response) => {
+  try {
+    const firestore = getFirestoreDb();
+    if (!firestore) return res.status(503).json({ error: 'Database is not connected' });
+    const recordId = String(req.body.recordId || '').trim();
+    if (!recordId) return res.status(400).json({ error: 'Record is missing' });
+
+    let record = firestore.collection('attendance').doc(recordId);
+    if (!(await record.get()).exists) record = firestore.collection('attendance_logs').doc(recordId);
+    const data: any = (await record.get()).data();
+    if (!data) return res.status(404).json({ error: 'Attendance record not found' });
+
+    const stamp = new Date().toISOString();
+    await record.set({ checkOut: stamp, status: 'completed', updatedAt: stamp }, { merge: true });
+    const staffDay = firestore.collection('employeeAttendance').doc(recordId);
+    if ((await staffDay.get()).exists) await staffDay.set({ checkOut: stamp }, { merge: true });
+    res.json({ success: true, checkOut: stamp });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }

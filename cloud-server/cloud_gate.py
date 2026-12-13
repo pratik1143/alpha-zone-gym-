@@ -23,7 +23,7 @@ from urllib.parse import parse_qs, urlsplit
 
 BASE_DIR = Path(__file__).resolve().parent
 MAX_BODY = 10 * 1024 * 1024
-ATTENDANCE_MAX_AGE = timedelta(days=2)
+ATTENDANCE_MAX_AGE = timedelta(days=7)  # Scans held by the terminal during an internet cut.
 
 
 def utc_iso(moment=None):
@@ -382,7 +382,7 @@ class Bridge:
             self.record_punch(pin, local)
             with self.state.lock:
                 self.state.seen[key] = time.time()
-                cutoff = time.time() - 3 * 86400
+                cutoff = time.time() - 8 * 86400
                 for old in [k for k, v in self.state.seen.items() if v < cutoff]:
                     del self.state.seen[old]
             self.state.save()
@@ -423,21 +423,32 @@ class Bridge:
         day = self.db.collection('attendance').document(day_id)
         existing = day.get()
         before = (existing.to_dict() or {}) if existing.exists else {}
-        if before.get('status') in ('granted', 'completed') and before.get('checkIn') and status == 'granted':
-            live['status'], live['firstCheckIn'] = 'already_inside', before['checkIn']
+        # A later scan on the same day never moves the check-in time, whatever the
+        # membership status; renewing during the day turns the entry into a visit.
+        if before.get('checkIn') and status != 'unmapped':
+            live['firstCheckIn'] = before['checkIn']
+            if status == 'granted':
+                live['status'] = 'already_inside'
+            if status == 'granted' and before.get('status') not in ('granted', 'completed'):
+                day.set({'status': 'granted', 'reason': ''}, merge=True)
             start = datetime.fromisoformat(str(before['checkIn']).replace('Z', '+00:00'))
             start = start if start.tzinfo else start.replace(tzinfo=timezone.utc)
             if (local - start).total_seconds() >= 600:
-                day.set({'checkOut': stamp, 'status': 'completed', 'updatedAt': stamp}, merge=True)
-                live['status'] = 'checked_out'
+                day.set({'checkOut': stamp, 'updatedAt': stamp,
+                         **({'status': 'completed'} if status == 'granted' else {})}, merge=True)
+                if status == 'granted':
+                    live['status'] = 'checked_out'
         else:
             day.set(record, merge=True)
             self.db.collection('attendance_logs').document(
                 f'log_{self.device_id}_{pin}_{int(local.timestamp())}').set(record)
         if collection == 'employees':
             staff = self.db.collection('employeeAttendance').document(f'att_{doc_id}_{local:%Y-%m-%d}')
-            if staff.get().exists:
-                staff.set({'checkOut': stamp}, merge=True)
+            earlier = staff.get()
+            if earlier.exists:
+                first = datetime.fromisoformat((earlier.to_dict() or {})['checkIn'].replace('Z', '+00:00'))
+                if (local - first).total_seconds() >= 600:  # A double tap is not leaving.
+                    staff.set({'checkOut': stamp}, merge=True)
             else:
                 staff.set({'employeeId': doc_id, 'employeeName': name, 'biometricId': pin, 'date': f'{local:%Y-%m-%d}',
                            'timestamp': stamp, 'checkIn': stamp, 'checkOut': None, 'method': 'biometric'})

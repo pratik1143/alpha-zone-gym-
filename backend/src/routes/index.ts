@@ -7,7 +7,7 @@ import {
   deleteMember, toggleFreezeMember, resetMemberPassword, sendMemberCredentials, renewMembership,
   upgradeMembership
 } from '../controllers/member.controller';
-import { getLivePunch, getAttendanceFeed, createCheckIn, checkoutLog, triggerGateUnlock, getGateStatus, getAccessLogs, getDoorStatus, getDashboardAnalyticsFeed, getAttendanceSummaryFeed } from '../controllers/attendance.controller';
+import { getAttendanceRecords, manualCheckIn, manualCheckOut, getLivePunch, getAttendanceFeed, createCheckIn, checkoutLog, triggerGateUnlock, getGateStatus, getAccessLogs, getDoorStatus, getDashboardAnalyticsFeed, getAttendanceSummaryFeed } from '../controllers/attendance.controller';
 import { getDevices, createDevice, updateDevice, deleteDevice, getDeviceLogs, triggerSimulationTap, restartDevice, queueConnectionTest, queueReadUsers, queueReadAttendance, getTesterStatus, queueSyncFirebase, queueImportUsers, startEnrollFingerprint, deleteEnrollment, syncMemberToDevice, setBiometricAccess, getEnrollmentStatus, getEnrollmentCommandStatus, getPythonStatus, getLatestPunch, autoMapAllBiometrics } from '../controllers/device.controller';
 import { getInvoices, createInvoice, updateInvoice, deleteInvoice, markPaymentPaid } from '../controllers/billing.controller';
 import { 
@@ -77,6 +77,9 @@ router.get('/analytics/dashboard', getDashboardAnalyticsFeed);
 router.get('/attendance', getAttendanceFeed);
 router.get('/attendance/latest-punch', getLatestPunch);
 router.get('/attendance/live-punch', getLivePunch);
+router.get('/attendance/records', getAttendanceRecords);
+router.post('/attendance/manual', authenticateToken, manualCheckIn);
+router.post('/attendance/manual-checkout', authenticateToken, manualCheckOut);
 router.get('/attendance/summary/:memberId', getAttendanceSummaryFeed);
 router.post('/attendance/checkin', createCheckIn);
 router.put('/attendance/checkout/:id', checkoutLog);

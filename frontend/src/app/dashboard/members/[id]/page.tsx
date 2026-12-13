@@ -28,7 +28,7 @@ import UpgradeModal from '../components/UpgradeModal';
 import ProfileTab from './components/ProfileTab';
 import BillingTab from './components/BillingTab';
 import CommunicationTab from './components/CommunicationTab';
-import AttendanceTab, { buildAttendanceSessions, isLogForMember } from './components/AttendanceTab';
+import AttendanceTab, { watchAttendance } from './components/AttendanceTab';
 import './member-detail-mobile.css';
 
 const TABS = [
@@ -110,33 +110,11 @@ export default function ClientProfileSystem() {
 
   const [realAttendanceCount, setRealAttendanceCount] = useState<number>(0);
 
-  // ── Real-time listener for member attendance sessions ───────────
+  // ── Attendance count for the summary cards ───────────
   useEffect(() => {
-    if (!id && !member) return;
-    let isMounted = true;
-
-    const docId = String(member?.id || member?.uid || member?.memberId || id || '').trim();
-    const memberCode = String(member?.memberId || member?.clientId || '').trim();
-    const bioId = String(member?.biometricId || member?.deviceUserId || member?.bioId || '').trim();
-    const phone = member?.phone ? String(member.phone).replace(/\D/g, '').slice(-10) : '';
-
-    const unsub = onSnapshot(collection(db, 'attendance'), (snap) => {
-      if (!isMounted) return;
-      const rawLogs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-
-      const memberLogs = rawLogs.filter((log: any) => isLogForMember(log, member));
-
-      const sessions = buildAttendanceSessions(memberLogs);
-      setRealAttendanceCount(sessions.length);
-    }, (error) => {
-      console.warn("Member attendance count snapshot notice:", error.message);
-    });
-
-    return () => {
-      isMounted = false;
-      unsub();
-    };
-  }, [id, member]);
+    if (!member?.id) return;
+    return watchAttendance(member.id, (sessions) => setRealAttendanceCount(sessions.length));
+  }, [member?.id]);
 
   // ── ENGINE DERIVED VALUES (Single Source of Truth) ──────────────
   const effectiveAttendanceCount = realAttendanceCount || Number(member?.attendanceCount) || 0;

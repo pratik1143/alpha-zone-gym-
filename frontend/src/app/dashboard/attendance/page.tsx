@@ -10,14 +10,11 @@ import {
 import { 
   AreaChart, Area, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, CartesianGrid
 } from 'recharts';
-import { db } from '@/lib/firebase';
-import { 
-  collection, onSnapshot, addDoc, doc, updateDoc, query, orderBy, limit, Timestamp, where 
-} from 'firebase/firestore';
 import { useGymStore, useDeviceStore } from '@/store';
 import { getInitials } from '@/lib/utils';
 import toast from '@/lib/toast';
 import API from '@/services/api';
+import { watchGate } from '@/services/watchGate';
 
 // Access Method Icons & Config
 const methodConfig: Record<string, { icon: any; color: string; label: string }> = {
@@ -46,7 +43,7 @@ export default function BiometricAttendancePage() {
   const [liveSessionStartDate, setLiveSessionStartDate] = useState<string>(() => {
     return new Date().toISOString().split('T')[0];
   });
-  const [showHistorical, setShowHistorical] = useState(false);
+  const [showHistorical, setShowHistorical] = useState(true);
 
   // Search & Filter States
   const [search, setSearch] = useState('');
@@ -62,50 +59,38 @@ export default function BiometricAttendancePage() {
   const [selectedPersonForCheckin, setSelectedPersonForCheckin] = useState<any | null>(null);
   const [submittingCheckin, setSubmittingCheckin] = useState(false);
 
-  // Real-time Firestore Listeners
+  // Loaded through the server, so scans appear without database permissions.
+  // The member and staff lists are large, so they are refreshed only every 5 minutes.
+  const listsLoadedAt = useRef(0);
+  const [reload, setReload] = useState(0);
   useEffect(() => {
-    setLoading(true);
-    let unsubM: (() => void) | null = null;
-    let unsubE: (() => void) | null = null;
-    let unsubA: (() => void) | null = null;
-
-    try {
-      // 1. Members
-      unsubM = onSnapshot(collection(db, 'members'), (snap) => {
-        setMembers(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-      }, (err) => console.error('Members listener error:', err));
-
-      // 2. Employees (Staff / Trainers)
-      unsubE = onSnapshot(collection(db, 'employees'), (snap) => {
-        setEmployees(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-      }, (err) => console.error('Employees listener error:', err));
-
-      // 3. Live Attendance Collection
-      const attendanceRef = collection(db, 'attendance');
-      unsubA = onSnapshot(attendanceRef, (snap) => {
-        const rawDocs = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-        setAttendanceLogs(rawDocs);
+    let stopped = false;
+    const load = async () => {
+      try {
+        const options = { timeout: 30000 };
+        if (Date.now() - listsLoadedAt.current > 290000) {
+          const [m, e] = await Promise.all([API.get('/members', options), API.get('/employees', options)]);
+          if (stopped) return;
+          listsLoadedAt.current = Date.now();
+          setMembers(Array.isArray(m.data) ? m.data : []);
+          setEmployees(Array.isArray(e.data) ? e.data : []);
+        }
+        const a = await API.get('/attendance/records', options);
+        if (stopped) return;
+        setAttendanceLogs(Array.isArray(a.data) ? a.data : []);
         setIsConnected(true);
         setLastSyncTime(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Kolkata' }));
-        setLoading(false);
-      }, (err) => {
-        console.error('Attendance snapshot error:', err);
-        setIsConnected(false);
-        setLoading(false);
-      });
-
-    } catch (err) {
-      console.error('Firestore initialization error:', err);
-      setIsConnected(false);
-      setLoading(false);
-    }
-
-    return () => {
-      if (unsubM) unsubM();
-      if (unsubE) unsubE();
-      if (unsubA) unsubA();
+      } catch {
+        if (!stopped) setIsConnected(false);
+      }
+      if (!stopped) setLoading(false);
     };
-  }, []);
+    const stop = watchGate(load);
+    return () => {
+      stopped = true;
+      stop();
+    };
+  }, [reload]);
 
   // Formatters with exact IST seconds
   const formatExactTime = (val: any) => {
@@ -198,10 +183,17 @@ export default function BiometricAttendancePage() {
       seenWindowMap.set(String(pId), logTime);
 
       // Resolve person identity (Member vs Staff)
-      let matchedMember = members.find(m => m.id === log.memberId || m.memberId === log.memberId || String(m.biometricId) === String(log.biometricId));
-      let matchedEmp = employees.find(e => e.id === log.employeeId || e.employeeId === log.employeeId || String(e.biometricId) === String(log.biometricId));
+      // Compare only IDs that exist: two missing values must never count as a match.
+      // The gate server stores a staff member's record ID in memberId.
+      const ownerId = log.employeeId || log.memberId;
+      let matchedEmp = ownerId ? employees.find(e => e.id === ownerId || e.employeeId === ownerId) : undefined;
+      let matchedMember = !matchedEmp && ownerId ? members.find(m => m.id === ownerId || m.memberId === ownerId) : undefined;
+      if (!matchedEmp && !matchedMember && log.biometricId) {
+        matchedMember = members.find(m => String(m.biometricId) === String(log.biometricId));
+        if (!matchedMember) matchedEmp = employees.find(e => String(e.biometricId) === String(log.biometricId));
+      }
 
-      const isStaff = !!matchedEmp || log.isEmployee || log.type === 'Staff' || (log.role && log.role !== 'member');
+      const isStaff = !!matchedEmp || (!matchedMember && Boolean(log.isEmployee || log.type === 'Staff'));
       const resolvedName = log.memberName || log.name || matchedMember?.name || matchedEmp?.name || `Biometric #${log.biometricId || 'User'}`;
       const resolvedId = log.memberId || log.employeeId || matchedMember?.memberId || matchedEmp?.employeeId || (log.biometricId ? `#${log.biometricId}` : '—');
       const resolvedPhone = log.phone || matchedMember?.phone || matchedEmp?.phone || '—';
@@ -280,12 +272,12 @@ export default function BiometricAttendancePage() {
   }, [processedLogs, search, typeFilter, methodFilter, statusFilter, dateFilter, locationFilter]);
 
   // ══ Real-Time Metrics Calculations ════════════════════════════════════════
-  const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
+  const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
   // Today's deduplicated logs
   const todayLogs = useMemo(() => {
     return processedLogs.filter(log => {
-      const dStr = log.dateObj.toISOString().split('T')[0];
+      const dStr = log.dateObj.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
       return dStr === todayStr;
     });
   }, [processedLogs, todayStr]);
@@ -463,31 +455,15 @@ export default function BiometricAttendancePage() {
     setSubmittingCheckin(true);
 
     try {
-      const nowIso = new Date().toISOString();
-      const isEmp = selectedPersonForCheckin.isStaff;
-
-      const payload = {
-        memberId: isEmp ? undefined : selectedPersonForCheckin.id,
-        employeeId: isEmp ? selectedPersonForCheckin.id : undefined,
-        memberName: selectedPersonForCheckin.name,
-        phone: selectedPersonForCheckin.phone || '',
-        biometricId: selectedPersonForCheckin.biometricId || '',
-        checkIn: nowIso,
-        checkOut: null,
-        method: 'manual',
-        branch: selectedPersonForCheckin.branch || 'Mohali, Punjab',
-        status: 'granted',
-        type: isEmp ? 'Staff' : 'Member',
-        createdAt: nowIso
-      };
-
-      await addDoc(collection(db, 'attendance'), payload);
-      
-      toast.success(`✓ Manual Check-in recorded for ${selectedPersonForCheckin.name}`);
+      const { data } = await API.post('/attendance/manual', { personId: selectedPersonForCheckin.id });
+      setReload(n => n + 1);
+      toast.success(data?.alreadyIn
+        ? `${selectedPersonForCheckin.name} is already marked present today`
+        : `✓ Manual Check-in recorded for ${selectedPersonForCheckin.name}`);
       setSelectedPersonForCheckin(null);
       setManualSearch('');
     } catch (err: any) {
-      toast.error('Manual check-in failed: ' + err.message);
+      toast.error('Manual check-in failed: ' + (err.response?.data?.error || err.message));
     } finally {
       setSubmittingCheckin(false);
     }
@@ -495,14 +471,11 @@ export default function BiometricAttendancePage() {
 
   const handleCheckoutLog = async (logId: string, personName: string) => {
     try {
-      const nowIso = new Date().toISOString();
-      await updateDoc(doc(db, 'attendance', logId), {
-        checkOut: nowIso,
-        status: 'completed'
-      });
+      await API.post('/attendance/manual-checkout', { recordId: logId });
+      setReload(n => n + 1);
       toast.success(`✓ ${personName} checked out of facility`);
     } catch (err: any) {
-      toast.error('Failed to log checkout: ' + err.message);
+      toast.error('Failed to log checkout: ' + (err.response?.data?.error || err.message));
     }
   };
 
@@ -616,7 +589,7 @@ export default function BiometricAttendancePage() {
               </span>
             </div>
             <p className="text-[10.5px] text-slate-500 font-medium mt-0.5">
-              IP: <span className="font-mono font-bold text-slate-700">192.168.18.11:4370</span> · Branch: <span className="font-bold text-slate-700">Mohali, Punjab</span> · Gate Relay Active
+              {isDeviceFullyOnline ? 'Connected through the cloud server' : 'Not connected. See Settings → Machine Connection.'}
             </p>
           </div>
         </div>
