@@ -220,6 +220,15 @@ export default function DashboardLayout({
     }
   }, [isAuthenticated]);
 
+  // The device badge follows the cloud server's heartbeat.
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const check = () => useDeviceStore.getState().checkRealDeviceHealth();
+    check();
+    const timer = setInterval(check, 15000);
+    return () => clearInterval(timer);
+  }, [isAuthenticated]);
+
   // Live real-time clock
   useEffect(() => {
     const clockInterval = setInterval(() => {

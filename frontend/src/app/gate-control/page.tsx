@@ -34,7 +34,7 @@ export default function GateControlPage() {
   const [serverIp, setServerIp] = useState('Localhost');
   const [serverPort, setServerPort] = useState('8000');
   const [accessUrl, setAccessUrl] = useState('http://192.168.18.11:8000/gate-control');
-  const [isConnected, setIsConnected] = useState<boolean>(true);
+  const [isConnected, setIsConnected] = useState<boolean>(false);
   const [checkingStatus, setCheckingStatus] = useState<boolean>(false);
 
   // Gate execution states

@@ -162,22 +162,25 @@ interface DeviceStore {
   checkRealDeviceHealth: () => Promise<void>;
 }
 
+// Nothing counts as connected until the server says so.
 export const useDeviceStore = create<DeviceStore>((set) => ({
-  deviceStatus: 'connected',
+  deviceStatus: 'offline',
   setDeviceStatus: (deviceStatus) => set({ deviceStatus }),
   internetStatus: typeof navigator !== 'undefined' && navigator.onLine ? 'online' : 'offline',
-  pythonStatus: 'connected',
-  firebaseStatus: 'connected',
-  esslStatus: 'connected',
-  attendanceListenerStatus: 'listening',
-  gateStatus: 'enabled',
-  isDeviceFullyOnline: true,
+  pythonStatus: 'offline',
+  firebaseStatus: 'offline',
+  esslStatus: 'offline',
+  attendanceListenerStatus: 'stopped',
+  gateStatus: 'disabled',
+  isDeviceFullyOnline: false,
   lastHeartbeat: new Date().toISOString(),
   latencyMs: 12,
   eventsTodayCount: 0,
   latestPunchEvent: null,
 
   checkRealDeviceHealth: async () => {
+    // Older screens read the status from the gym store.
+    const share = () => useGymStore.setState({ deviceStatus: useDeviceStore.getState().deviceStatus as any });
     const isNavOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
     if (!isNavOnline) {
       set({
@@ -185,6 +188,7 @@ export const useDeviceStore = create<DeviceStore>((set) => ({
         attendanceListenerStatus: 'stopped', gateStatus: 'disabled',
         isDeviceFullyOnline: false, deviceStatus: 'offline'
       });
+      share();
       return;
     }
     try {
@@ -195,7 +199,7 @@ export const useDeviceStore = create<DeviceStore>((set) => ({
       const listenerRunning = !!data.attendanceListenerRunning;
       const lastHb = data.lastHeartbeat || new Date().toISOString();
       const diffSec = data.diffSeconds !== undefined ? data.diffSeconds : 1;
-      const isFullyOnline = isNavOnline && pythonConnected && esslConnected && listenerRunning && diffSec <= 10;
+      const isFullyOnline = isNavOnline && pythonConnected && esslConnected && listenerRunning && diffSec < 20;
       set({
         internetStatus: 'online',
         pythonStatus: pythonConnected ? 'connected' : 'offline',
@@ -210,12 +214,12 @@ export const useDeviceStore = create<DeviceStore>((set) => ({
       });
     } catch (err) {
       set({
-        internetStatus: 'online', pythonStatus: 'connected', firebaseStatus: 'connected',
-        esslStatus: 'connected', attendanceListenerStatus: 'listening', gateStatus: 'enabled',
-        isDeviceFullyOnline: true, deviceStatus: 'connected',
-        lastHeartbeat: new Date().toISOString(), latencyMs: 12
+        internetStatus: 'online', pythonStatus: 'offline', firebaseStatus: 'offline',
+        esslStatus: 'offline', attendanceListenerStatus: 'stopped', gateStatus: 'disabled',
+        isDeviceFullyOnline: false, deviceStatus: 'offline'
       });
     }
+    share();
   },
 }));
 
@@ -339,7 +343,7 @@ export const useGymStore = create<GymStore>((set, get) => ({
   selectedBranch: 'Mohali, Punjab',
   sidebarCollapsed: false,
   // Backward compat — consumers should migrate to useDeviceStore
-  deviceStatus: 'connected' as 'connected' | 'syncing' | 'offline',
+  deviceStatus: 'offline' as 'connected' | 'syncing' | 'offline',
   setDeviceStatus: (status) => {
     useDeviceStore.getState().setDeviceStatus(status);
     set({ deviceStatus: status });
@@ -634,12 +638,8 @@ export const useGymStore = create<GymStore>((set, get) => ({
     get().fetchAttendance();
   },
   syncLogs: async () => {
-    set({ deviceStatus: 'syncing' });
-    await API.post('/attendance/unlock'); // mock sync call
-    setTimeout(() => {
-      set({ deviceStatus: 'connected' });
-      get().fetchAttendance();
-    }, 1200);
+    // Punches reach the server on their own, so syncing only reloads them.
+    await get().fetchAttendance(true);
   },
   triggerGateUnlock: async () => {
     // 1. Call backend API (primary)

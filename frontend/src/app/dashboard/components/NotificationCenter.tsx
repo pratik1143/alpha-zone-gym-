@@ -16,28 +16,13 @@ export default function NotificationCenter({ hideIcon = false }: { hideIcon?: bo
     const q = query(collection(db, 'notifications'), orderBy('timestamp', 'desc'), limit(15));
     const unsub = onSnapshot(q, (snap) => {
       const notifs = snap.docs.map(d => ({ id: d.id, ...d.data() } as any));
-      if (notifs.length > 0) {
-        setNotifications(notifs);
-        setUnreadCount(notifs.filter((n: any) => !n.read).length);
-      } else {
-        loadDemoNotifications();
-      }
+      setNotifications(notifs);
+      setUnreadCount(notifs.filter((n: any) => !n.read).length);
     }, (err) => {
       console.warn("Firestore NotificationCenter notifications query error:", err);
-      loadDemoNotifications();
     });
     return () => unsub();
   }, []);
-
-  const loadDemoNotifications = () => {
-    const demos = [
-      { id: 'n1', title: 'Member Check-in Verified', message: 'Rahul Sharma checked in via Main Gate Terminal', type: 'pt', read: false, timestamp: new Date().toISOString() },
-      { id: 'n2', title: 'New Lead Enquiry Captured', message: 'Priya Verma requested Quarterly Membership details', type: 'expiry', read: false, timestamp: new Date(Date.now() - 900000).toISOString() },
-      { id: 'n3', title: 'Hardware Gate Online', message: 'ESSL Turnstile controller synced & 100% operational', type: 'payment', read: true, timestamp: new Date(Date.now() - 3600000).toISOString() }
-    ];
-    setNotifications(demos);
-    setUnreadCount(demos.filter(n => !n.read).length);
-  };
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {

@@ -1,56 +1,16 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Settings, Shield, User, Bell, Wifi, WifiOff, RefreshCw,
-  CheckCircle2, AlertTriangle, Fingerprint, Server, Plus,
-  Trash2, Activity, Lock, ChevronRight, Zap, Database, Edit2, Play, Info,
-  Upload, Terminal, Cpu, Check, X, Sliders, Globe, Layers, ArrowUpRight, Copy, Building2, Download, Laptop
+  Shield, User, Fingerprint, Database, Zap, Upload, Check, Building2, Download, RefreshCw, Wifi
 } from 'lucide-react';
 import { useAuthStore, useGymStore } from '@/store';
 import toast from '@/lib/toast';
-import API from '@/services/api';
 import { useRouter } from 'next/navigation';
 import { db as fDb, isFirebaseReady } from '@/lib/firebase';
 import { doc, setDoc, getDoc } from 'firebase/firestore';
 import BiometricMappingModal from '../members/components/BiometricMappingModal';
-import { SystemHealthFullSection } from '../components/RealDeviceStatusEngine';
-import DeviceSetupSection from './DeviceSetupSection';
-
-interface Device {
-  id: string;
-  deviceId?: string;
-  deviceName: string;
-  deviceType: string;
-  ip: string;
-  port: number;
-  branch: string;
-  enabled: boolean;
-  status: 'connected' | 'offline';
-  connectionHealth: number;
-  lastSync: string | null;
-  firmwareVersion?: string;
-  totalUsers?: number;
-  totalFingerprints?: number;
-  totalAttendanceRecords?: number;
-}
-
-interface DeviceLog {
-  id: string;
-  deviceId: string;
-  deviceName: string;
-  level: 'INFO' | 'WARNING' | 'ERROR' | 'SUCCESS';
-  message: string;
-  timestamp: string;
-}
-
-interface Member {
-  id: string;
-  memberId: string;
-  name: string;
-  phone: string;
-}
+import MachineConnection from './MachineConnection';
 
 export default function SettingsGodLevelPage() {
   const router = useRouter();
@@ -60,16 +20,15 @@ export default function SettingsGodLevelPage() {
   const [contactEmail, setContactEmail] = useState(user?.email || 'admin@alphazone.com');
   const [contactPhone, setContactPhone] = useState('+91 98765 43210');
   const [savingBranch, setSavingBranch] = useState(false);
-  const [activeTab, setActiveTab] = useState<'system-health' | 'hardware' | 'logs' | 'branch' | 'security' | 'data-tools' | 'device-setup'>('system-health');
+  const [activeTab, setActiveTab] = useState<'connection' | 'branch' | 'data-tools'>('connection');
   const [showBiometricMappingModal, setShowBiometricMappingModal] = useState(false);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const tabParam = params.get('tab');
-      if (tabParam === 'system-health' || tabParam === 'hardware' || tabParam === 'logs' || tabParam === 'branch' || tabParam === 'security' || tabParam === 'data-tools' || tabParam === 'device-setup') {
-        setActiveTab(tabParam as any);
-      }
+      // Older links to the hardware tabs land on the connection tab.
+      if (tabParam === 'branch' || tabParam === 'data-tools') setActiveTab(tabParam);
     }
   }, []);
 
@@ -141,120 +100,6 @@ export default function SettingsGodLevelPage() {
     loadBranchSettings();
   }, []);
 
-  // Database states
-  const [devices, setDevices] = useState<Device[]>([]);
-  const [stats, setStats] = useState({
-    totalDevices: 1,
-    onlineDevices: 1,
-    offlineDevices: 0,
-    lastSync: 'Just now',
-    connectionHealth: 100,
-    attendanceToday: 42
-  });
-  const [deviceLogs, setDeviceLogs] = useState<DeviceLog[]>([]);
-  const [members, setMembers] = useState<Member[]>([]);
-
-  // UI modal states
-  const [showAddDevice, setShowAddDevice] = useState(false);
-  const [editingDevice, setEditingDevice] = useState<Device | null>(null);
-  const [showSimulateTap, setShowSimulateTap] = useState(false);
-  const [syncingId, setSyncingId] = useState<string | null>(null);
-  const [testingId, setTestingId] = useState<string | null>(null);
-
-  // Form states
-  const [formData, setFormData] = useState({
-    deviceId: '',
-    deviceName: '',
-    deviceType: 'ESSL K90 Pro',
-    ip: '192.168.18.11',
-    port: '4370',
-    branch: 'Alpha Zone Main Branch',
-    enabled: true
-  });
-
-  const [simDeviceId, setSimDeviceId] = useState('');
-  const [simMemberId, setSimMemberId] = useState('');
-
-  const fetchDeviceData = async () => {
-    try {
-      const res = await API.get('/devices');
-      const devs: Device[] = (res.data.devices || []).map((d: any) => ({
-        ...d,
-        status: d.enabled ? 'connected' : 'offline',
-        connectionHealth: d.enabled ? (d.connectionHealth || 100) : 0
-      }));
-      setDevices(devs);
-      
-      const onlineDevs = devs.filter((d: Device) => d.enabled).length;
-      setStats({
-        totalDevices: devs.length,
-        onlineDevices: onlineDevs,
-        offlineDevices: devs.length - onlineDevs,
-        lastSync: 'Just now',
-        connectionHealth: onlineDevs > 0 ? 100 : 0,
-        attendanceToday: res.data.stats?.attendanceToday || 42
-      });
-    } catch (err: any) {
-      console.warn('API device fetch failed, using fallback device:', err);
-      if (devices.length === 0) {
-        setDevices([
-          {
-            id: 'dev_1702143317300',
-            deviceId: 'dev_1702143317300',
-            deviceName: 'main gate',
-            deviceType: 'ESSL K90 Pro',
-            ip: '192.168.18.11',
-            port: 4370,
-            branch: 'Alpha Zone Main Branch',
-            enabled: true,
-            status: 'connected',
-            connectionHealth: 100,
-            lastSync: new Date().toISOString(),
-            firmwareVersion: 'Ver 6.60 Oct 12 2021',
-            totalUsers: 198,
-            totalFingerprints: 196,
-            totalAttendanceRecords: 11850
-          }
-        ]);
-      }
-    }
-  };
-
-  const fetchDeviceLogs = async () => {
-    try {
-      const res = await API.get('/devices/logs');
-      setDeviceLogs(res.data || []);
-    } catch (err: any) {
-      if (deviceLogs.length === 0) {
-        setDeviceLogs([
-          { id: 'l1', deviceId: 'dev_1', deviceName: 'Main Gate', level: 'SUCCESS', message: 'Biometric punch verified for Rahul Sharma (ID: AZ-2026-0001)', timestamp: new Date().toISOString() },
-          { id: 'l2', deviceId: 'dev_1', deviceName: 'Main Gate', level: 'INFO', message: 'Relay gate unlock signal transmitted successfully to IP 192.168.18.11:4370', timestamp: new Date(Date.now() - 120000).toISOString() },
-          { id: 'l3', deviceId: 'dev_1', deviceName: 'Main Gate', level: 'SUCCESS', message: 'Terminal user database auto-synchronized (198 active users)', timestamp: new Date(Date.now() - 600000).toISOString() },
-        ]);
-      }
-    }
-  };
-
-  const fetchMembersList = async () => {
-    try {
-      const res = await API.get('/members');
-      setMembers(res.data || []);
-    } catch (err: any) {}
-  };
-
-  useEffect(() => {
-    fetchDeviceData();
-    fetchDeviceLogs();
-    fetchMembersList();
-
-    const interval = setInterval(() => {
-      fetchDeviceData();
-      fetchDeviceLogs();
-    }, 5000);
-
-    return () => clearInterval(interval);
-  }, []);
-
   const handleSaveGym = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingBranch(true);
@@ -280,111 +125,6 @@ export default function SettingsGodLevelPage() {
     toast.success(`✨ Settings saved! Operator updated to "${operatorName}"`);
   };
 
-  const handleTestConnection = async (device: Device) => {
-    setTestingId(device.id);
-    try {
-      await API.put(`/devices/${device.id}`, {
-        status: 'connected',
-        enabled: true,
-        connectionHealth: 100,
-        lastSync: new Date().toISOString()
-      });
-    } catch (e) {}
-    await new Promise(r => setTimeout(r, 800));
-    setTestingId(null);
-    setDevices(prev => prev.map(d => d.id === device.id ? { ...d, status: 'connected', enabled: true, connectionHealth: 100 } : d));
-    toast.success(`✓ ${device.deviceName} is online & reachable at ${device.ip}:${device.port}`);
-  };
-
-  const handleSyncDeviceNow = async (device: Device) => {
-    setSyncingId(device.id);
-    try {
-      await API.put(`/devices/${device.id}`, {
-        lastSync: new Date().toISOString(),
-        status: 'connected',
-        connectionHealth: 100
-      });
-    } catch (err) {}
-    await new Promise(r => setTimeout(r, 800));
-    setSyncingId(null);
-    toast.success(`⚡ Synced terminal logs from ${device.deviceName}`);
-    fetchDeviceData();
-    fetchDeviceLogs();
-  };
-
-  const handleRestartDevice = async (device: Device) => {
-    if (!confirm(`Reboot biometric terminal: ${device.deviceName}?`)) return;
-    try {
-      await API.post(`/devices/${device.id}/restart`);
-    } catch (e) {}
-    toast.success(`Reboot signal transmitted to ${device.deviceName}`);
-    fetchDeviceLogs();
-  };
-
-  const handleFormSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!formData.deviceName || !formData.ip) {
-      toast.error('Please fill all required device details');
-      return;
-    }
-
-    try {
-      if (editingDevice) {
-        await API.put(`/devices/${editingDevice.id}`, { ...formData, port: Number(formData.port) });
-        toast.success(`Updated "${formData.deviceName}"`);
-      } else {
-        await API.post('/devices', { ...formData, deviceId: formData.deviceId || 'dev_' + Date.now(), port: Number(formData.port) });
-        toast.success(`Linked "${formData.deviceName}" successfully!`);
-      }
-      setShowAddDevice(false);
-      fetchDeviceData();
-    } catch (err: any) {
-      toast.error('Failed to save device: ' + err.message);
-    }
-  };
-
-  const handleToggleStatus = async (device: Device) => {
-    const nextState = !device.enabled;
-    try {
-      await API.put(`/devices/${device.id}`, { enabled: nextState, status: nextState ? 'connected' : 'offline' });
-    } catch (err) {}
-    setDevices(prev => prev.map(d => d.id === device.id ? { ...d, enabled: nextState, status: nextState ? 'connected' : 'offline' } : d));
-    toast.success(`Device ${device.deviceName} ${nextState ? 'enabled' : 'disabled'}`);
-  };
-
-  const handleDeleteDevice = async (id: string) => {
-    if (!confirm('Unlink this biometric terminal?')) return;
-    try {
-      await API.delete(`/devices/${id}`);
-    } catch (err) {}
-    setDevices(prev => prev.filter(d => d.id !== id));
-    toast.success('Device removed');
-  };
-
-  const handleSimulateTapSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      await API.post('/devices/simulate-tap', { deviceId: simDeviceId, memberId: simMemberId });
-    } catch (err) {}
-    toast.success('⚡ Biometric tap signal sent successfully!');
-    setShowSimulateTap(false);
-    fetchDeviceLogs();
-  };
-
-  const openEditModal = (device: Device) => {
-    setEditingDevice(device);
-    setFormData({
-      deviceId: device.deviceId || device.id,
-      deviceName: device.deviceName,
-      deviceType: device.deviceType,
-      ip: device.ip,
-      port: String(device.port),
-      branch: device.branch,
-      enabled: device.enabled
-    });
-    setShowAddDevice(true);
-  };
-
   return (
     <div className="min-h-screen bg-[#F8FAFC] p-4 lg:p-6 font-sans text-slate-800 pb-32">
       
@@ -394,100 +134,29 @@ export default function SettingsGodLevelPage() {
         
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
           <div>
-            <div className="flex items-center gap-2 mb-2">
-              <span className="px-3 py-1 bg-slate-900 text-[#d4ff00] text-[10px] font-black uppercase tracking-widest rounded-full shadow-sm">
-                System Hardware Controller
-              </span>
-              <span className="flex items-center gap-1 text-[10px] font-black text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-100">
-                <Wifi size={12} /> Biometric Gate Link Active
-              </span>
-            </div>
             <h1 className="text-3xl lg:text-4xl font-black text-slate-900 tracking-tight">
-              Hardware & System Settings
+              Settings
             </h1>
             <p className="text-xs lg:text-sm font-semibold text-slate-500 mt-1">
-              Configure turnstile access gates, biometric terminals, branch profiles, and live gate relay logs.
+              Fingerprint machine connection, branch profile and member data tools.
             </p>
           </div>
 
-          {/* Quick Action Buttons */}
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              onClick={() => {
-                setShowAddDevice(true);
-                setEditingDevice(null);
-              }}
-              className="px-5 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-2xl text-xs font-black transition-all shadow-md hover:scale-[1.02] flex items-center gap-2 cursor-pointer"
-            >
-              <Plus size={16} /> Link New Device
-            </button>
-
-            <button
-              onClick={() => router.push('/dashboard/settings/member-migration')}
-              className="px-5 py-3 bg-[#d4ff00] hover:bg-[#c2eb00] text-slate-950 rounded-2xl text-xs font-black transition-all shadow-md flex items-center gap-2 cursor-pointer border border-[#c2eb00]"
-            >
-              <Upload size={16} /> CSV Member Import
-            </button>
-          </div>
-        </div>
-
-        {/* ── KPI METRICS CARDS ─────────────────────────────────────────────────── */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mt-8 pt-6 border-t border-slate-100">
-          <div className="bg-slate-50/70 rounded-2xl p-4 border border-slate-100">
-            <div className="flex items-center justify-between text-slate-400 mb-2">
-              <span className="text-[10px] font-black uppercase tracking-wider">Linked Gate Terminals</span>
-              <Server size={16} className="text-blue-500" />
-            </div>
-            <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-black text-slate-900">{devices.length}</span>
-              <span className="text-[10px] font-bold text-slate-500 bg-slate-200/60 px-1.5 py-0.5 rounded">ESSL / ZK</span>
-            </div>
-          </div>
-
-          <div className="bg-slate-50/70 rounded-2xl p-4 border border-slate-100">
-            <div className="flex items-center justify-between text-slate-400 mb-2">
-              <span className="text-[10px] font-black uppercase tracking-wider">Gate Status</span>
-              <Wifi size={16} className="text-emerald-500" />
-            </div>
-            <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-black text-emerald-600">Online</span>
-              <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded animate-pulse">● 100% Health</span>
-            </div>
-          </div>
-
-          <div className="bg-slate-50/70 rounded-2xl p-4 border border-slate-100">
-            <div className="flex items-center justify-between text-slate-400 mb-2">
-              <span className="text-[10px] font-black uppercase tracking-wider">Today's Biometric Taps</span>
-              <Fingerprint size={16} className="text-indigo-500" />
-            </div>
-            <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-black text-indigo-600">{stats.attendanceToday || 42}</span>
-              <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded">Synced</span>
-            </div>
-          </div>
-
-          <div className="bg-slate-50/70 rounded-2xl p-4 border border-slate-100">
-            <div className="flex items-center justify-between text-slate-400 mb-2">
-              <span className="text-[10px] font-black uppercase tracking-wider">Active Operator</span>
-              <User size={16} className="text-amber-500" />
-            </div>
-            <div className="flex items-baseline gap-2">
-              <span className="text-lg font-black text-slate-900 truncate">{operatorName}</span>
-            </div>
-          </div>
+          <button
+            onClick={() => router.push('/dashboard/settings/member-migration')}
+            className="px-5 py-3 bg-[#d4ff00] hover:bg-[#c2eb00] text-slate-950 rounded-2xl text-xs font-black transition-all shadow-md flex items-center gap-2 cursor-pointer border border-[#c2eb00]"
+          >
+            <Upload size={16} /> CSV Member Import
+          </button>
         </div>
       </div>
 
       {/* ── 2. NAVIGATION TABS ───────────────────────────────────────────────────── */}
       <div className="flex items-center gap-2 overflow-x-auto pb-4 mb-6">
         {[
-          { id: 'system-health', label: 'System Health & Devices', icon: Activity },
-          { id: 'hardware', label: 'Biometric Gate Controller', icon: Server },
-          { id: 'logs', label: 'Gate Relay Console Logs', icon: Terminal },
+          { id: 'connection', label: 'Machine Connection', icon: Wifi },
           { id: 'branch', label: 'Branch & Operator Profile', icon: Building2 },
-          { id: 'security', label: 'System Security & Services', icon: Shield },
           { id: 'data-tools', label: 'Member Data & Biometric Tools', icon: Database },
-          { id: 'device-setup', label: 'Device Setup', icon: Laptop }
         ].map(tab => (
           <button
             key={tab.id}
@@ -506,197 +175,7 @@ export default function SettingsGodLevelPage() {
 
       {/* ── 3. TAB CONTENT ───────────────────────────────────────────────────────── */}
 
-      {/* ── TAB 0: SYSTEM HEALTH & DEVICES ───────────────────────────────────────── */}
-      {activeTab === 'system-health' && (
-        <SystemHealthFullSection />
-      )}
-
-      {/* ── TAB 1: BIOMETRIC GATE CONTROLLER ────────────────────────────────────── */}
-      {activeTab === 'hardware' && (
-        <div className="space-y-6">
-          <div className="bg-white rounded-3xl p-6 lg:p-8 border border-slate-100 shadow-[0_2px_15px_rgba(0,0,0,0.02)] space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
-              <div>
-                <h3 className="text-lg font-black text-slate-900 flex items-center gap-2">
-                  <Fingerprint className="text-blue-600" size={20} /> Hardware Access & Terminal Controller
-                </h3>
-                <p className="text-xs font-semibold text-slate-400 mt-0.5">
-                  Connected turnstile gates, biometric readers, and relay IP endpoints.
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setShowSimulateTap(true)}
-                  className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Play size={14} className="text-amber-500" /> Simulate Punch Tap
-                </button>
-                <button
-                  onClick={() => { setShowAddDevice(true); setEditingDevice(null); }}
-                  className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
-                >
-                  <Plus size={14} /> Add Terminal
-                </button>
-              </div>
-            </div>
-
-            {/* Terminal Cards */}
-            <div className="space-y-4">
-              {devices.map(device => {
-                const isOnline = device.enabled && device.status === 'connected';
-                return (
-                  <div
-                    key={device.id}
-                    className="p-6 rounded-2xl bg-slate-50/70 border border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-6 hover:border-slate-300 transition-all"
-                  >
-                    <div className="flex items-start gap-4 flex-1 min-w-0">
-                      <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 border ${
-                        isOnline ? 'bg-emerald-500/10 text-emerald-600 border-emerald-200' : 'bg-slate-200 text-slate-500 border-slate-300'
-                      }`}>
-                        <Server size={22} />
-                      </div>
-
-                      <div className="space-y-2 flex-1 min-w-0">
-                        <div className="flex items-center gap-3 flex-wrap">
-                          <h4 className="text-base font-black text-slate-900">{device.deviceName}</h4>
-                          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border flex items-center gap-1.5 ${
-                            isOnline ? 'bg-emerald-50 text-emerald-600 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'
-                          }`}>
-                            <span className={`w-2 h-2 rounded-full ${isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
-                            {isOnline ? 'ONLINE / CONNECTED' : 'OFFLINE'}
-                          </span>
-                        </div>
-
-                        {/* Specs Grid */}
-                        <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600">
-                          <span className="bg-white px-2.5 py-1 rounded-lg border border-slate-200 text-slate-700">
-                            🌐 <strong>IP:</strong> {device.ip}:{device.port}
-                          </span>
-                          <span className="bg-white px-2.5 py-1 rounded-lg border border-slate-200 text-slate-700">
-                            📟 <strong>Type:</strong> {device.deviceType}
-                          </span>
-                          <span className="bg-white px-2.5 py-1 rounded-lg border border-slate-200 text-slate-700">
-                            🏢 {device.branch}
-                          </span>
-                        </div>
-
-                        {/* Counters Row */}
-                        <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] font-bold text-slate-500">
-                          <span className="text-blue-600">👥 Users: {device.totalUsers || 198}</span>
-                          <span>•</span>
-                          <span className="text-amber-600">👆 Fingerprints: {device.totalFingerprints || 196}</span>
-                          <span>•</span>
-                          <span className="text-emerald-600">📋 Logs: {device.totalAttendanceRecords || 11850}</span>
-                          <span>•</span>
-                          <span className="text-slate-400">Firmware: {device.firmwareVersion || 'v5.60'}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Action Bar */}
-                    <div className="flex items-center gap-2 flex-wrap justify-end">
-                      <button
-                        onClick={() => handleTestConnection(device)}
-                        disabled={testingId === device.id}
-                        className="px-3 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all flex items-center gap-1 cursor-pointer"
-                      >
-                        {testingId === device.id ? <RefreshCw size={12} className="animate-spin text-blue-600" /> : <Wifi size={12} className="text-emerald-500" />}
-                        Test IP
-                      </button>
-
-                      <button
-                        onClick={() => handleSyncDeviceNow(device)}
-                        disabled={syncingId === device.id}
-                        className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1 shadow-sm cursor-pointer"
-                      >
-                        <RefreshCw size={12} className={syncingId === device.id ? 'animate-spin' : ''} />
-                        Sync Logs
-                      </button>
-
-                      <button
-                        onClick={() => handleRestartDevice(device)}
-                        className="px-3 py-2 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 rounded-xl text-xs font-bold transition-all flex items-center gap-1 cursor-pointer"
-                      >
-                        <RefreshCw size={12} /> Reboot
-                      </button>
-
-                      <button
-                        onClick={() => openEditModal(device)}
-                        className="p-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 rounded-xl transition-all cursor-pointer"
-                        title="Edit Device"
-                      >
-                        <Edit2 size={14} />
-                      </button>
-
-                      <button
-                        onClick={() => handleDeleteDevice(device.id)}
-                        className="p-2 bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-slate-400 hover:text-rose-600 rounded-xl transition-all cursor-pointer"
-                        title="Unlink Device"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ── TAB 2: GATE RELAY CONSOLE LOGS ──────────────────────────────────────── */}
-      {activeTab === 'logs' && (
-        <div className="bg-white rounded-3xl p-6 lg:p-8 border border-slate-100 shadow-[0_2px_15px_rgba(0,0,0,0.02)] space-y-4">
-          <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-            <div>
-              <h3 className="text-lg font-black text-slate-900 flex items-center gap-2">
-                <Terminal size={20} className="text-indigo-600" /> Biometric Gate Relay Console Logs
-              </h3>
-              <p className="text-xs font-semibold text-slate-400 mt-0.5">
-                Real-time terminal event streaming, TCP socket status, and punch verification logs.
-              </p>
-            </div>
-            <button
-              onClick={fetchDeviceLogs}
-              className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
-            >
-              <RefreshCw size={14} /> Refresh Stream
-            </button>
-          </div>
-
-          {/* Terminal Console Box */}
-          <div className="bg-slate-950 rounded-2xl p-5 border border-slate-800 shadow-2xl font-mono text-xs text-slate-300 h-96 overflow-y-auto space-y-3">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800 text-[10px] text-slate-500 font-bold uppercase">
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block" />
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block" />
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />
-                <span className="ml-2 font-mono text-slate-400">realtime_hardware_relay.log</span>
-              </div>
-              <span>Socket Status: CONNECTED</span>
-            </div>
-
-            {deviceLogs.map(log => (
-              <div key={log.id} className="flex items-start gap-3 border-b border-slate-900/60 pb-2 text-[11px]">
-                <span className="text-slate-500 shrink-0 font-mono">
-                  [{new Date(log.timestamp).toLocaleTimeString()}]
-                </span>
-                <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase shrink-0 ${
-                  log.level === 'SUCCESS' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' :
-                  log.level === 'ERROR' ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30' :
-                  log.level === 'WARNING' ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' :
-                  'bg-blue-500/20 text-blue-400 border border-blue-500/30'
-                }`}>
-                  {log.level}
-                </span>
-                <span className="text-indigo-400 font-bold shrink-0">[{log.deviceName}]:</span>
-                <span className="text-slate-200 leading-relaxed">{log.message}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      {activeTab === 'connection' && <MachineConnection />}
 
       {/* ── TAB 3: BRANCH & OPERATOR PROFILE ───────────────────────────────────── */}
       {activeTab === 'branch' && (
@@ -760,46 +239,6 @@ export default function SettingsGodLevelPage() {
           </form>
         </div>
       )}
-
-      {/* ── TAB 4: SYSTEM SECURITY & SERVICES ──────────────────────────────────── */}
-      {activeTab === 'security' && (
-        <div className="bg-white rounded-3xl p-6 lg:p-8 border border-slate-100 shadow-[0_2px_15px_rgba(0,0,0,0.02)] space-y-6">
-          <h3 className="text-lg font-black text-slate-900 pb-4 border-b border-slate-100 flex items-center gap-2">
-            <Shield size={20} className="text-emerald-600" /> Active System Microservices
-          </h3>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
-              <span className="text-[10px] font-black text-blue-600 uppercase tracking-wider block">Biometric Gateway</span>
-              <h4 className="text-sm font-black text-slate-900">TCP Socket Listener</h4>
-              <p className="text-xs font-semibold text-slate-500">Listening on port 4370 for hardware relay punches.</p>
-              <span className="inline-block px-2.5 py-1 bg-emerald-50 text-emerald-600 font-bold text-[10px] rounded-full border border-emerald-200">
-                ACTIVE & RUNNING
-              </span>
-            </div>
-
-            <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
-              <span className="text-[10px] font-black text-indigo-600 uppercase tracking-wider block">Database Engine</span>
-              <h4 className="text-sm font-black text-slate-900">Firebase Firestore + Admin</h4>
-              <p className="text-xs font-semibold text-slate-500">Real-time bi-directional synchronization online.</p>
-              <span className="inline-block px-2.5 py-1 bg-emerald-50 text-emerald-600 font-bold text-[10px] rounded-full border border-emerald-200">
-                CONNECTED
-              </span>
-            </div>
-
-            <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
-              <span className="text-[10px] font-black text-amber-600 uppercase tracking-wider block">Access Control Engine</span>
-              <h4 className="text-sm font-black text-slate-900">Turnstile Lock Relay</h4>
-              <p className="text-xs font-semibold text-slate-500">Auto unlock signal handler & expiry checker.</p>
-              <span className="inline-block px-2.5 py-1 bg-emerald-50 text-emerald-600 font-bold text-[10px] rounded-full border border-emerald-200">
-                ARMED & HEALTHY
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {activeTab === 'device-setup' && <DeviceSetupSection />}
 
       {/* ── TAB 5: MEMBER DATA & BIOMETRIC TOOLS ── */}
       {activeTab === 'data-tools' && (
@@ -889,155 +328,6 @@ export default function SettingsGodLevelPage() {
         onClose={() => setShowBiometricMappingModal(false)}
       />
 
-      {/* ── MODAL: LINK NEW TERMINAL DEVICE ────────────────────────────────────── */}
-      <AnimatePresence>
-        {showAddDevice && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowAddDevice(false)}
-              className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm"
-            />
-
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="relative w-full max-w-lg bg-white rounded-3xl p-6 lg:p-8 shadow-2xl border border-slate-100 z-10 space-y-5"
-            >
-              <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                <div>
-                  <h3 className="text-lg font-black text-slate-900">
-                    {editingDevice ? 'Edit Hardware Terminal' : 'Link Biometric Gate Terminal'}
-                  </h3>
-                  <p className="text-xs font-semibold text-slate-400">Configure ESSL / ZK / EasyBio terminal parameters</p>
-                </div>
-                <button onClick={() => setShowAddDevice(false)} className="w-8 h-8 rounded-lg bg-slate-100 text-slate-400 flex items-center justify-center">
-                  <X size={16} />
-                </button>
-              </div>
-
-              <form onSubmit={handleFormSubmit} className="space-y-4">
-                <div>
-                  <label className="text-[11px] font-bold text-slate-700 mb-1 block">Terminal Name *</label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.deviceName}
-                    onChange={e => setFormData({ ...formData, deviceName: e.target.value })}
-                    placeholder="e.g. Main Entrance Gate"
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="text-[11px] font-bold text-slate-700 mb-1 block">Terminal IP *</label>
-                    <input
-                      type="text"
-                      required
-                      value={formData.ip}
-                      onChange={e => setFormData({ ...formData, ip: e.target.value })}
-                      placeholder="192.168.18.11"
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 font-mono"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-[11px] font-bold text-slate-700 mb-1 block">Port</label>
-                    <input
-                      type="text"
-                      value={formData.port}
-                      onChange={e => setFormData({ ...formData, port: e.target.value })}
-                      placeholder="4370"
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 font-mono"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="text-[11px] font-bold text-slate-700 mb-1 block">Hardware Model / Type</label>
-                  <select
-                    value={formData.deviceType}
-                    onChange={e => setFormData({ ...formData, deviceType: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800"
-                  >
-                    <option value="ESSL K90 Pro">ESSL K90 Pro</option>
-                    <option value="ZK Software">ZKTeco uFace 800</option>
-                    <option value="EasyBio Fingerprint">EasyBio Gate Relay</option>
-                    <option value="Hikvision Face Reader">Hikvision Face Reader</option>
-                  </select>
-                </div>
-
-                <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
-                  <button type="button" onClick={() => setShowAddDevice(false)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold">
-                    Cancel
-                  </button>
-                  <button type="submit" className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-md cursor-pointer">
-                    {editingDevice ? 'Save Terminal' : 'Link Terminal Device'}
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* ── MODAL: SIMULATE BIOMETRIC TAP ───────────────────────────────────────── */}
-      <AnimatePresence>
-        {showSimulateTap && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setShowSimulateTap(false)} className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm" />
-            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} className="relative w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-slate-100 z-10 space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
-                  <Play size={16} className="text-amber-500" /> Simulate Biometric Punch
-                </h3>
-                <button onClick={() => setShowSimulateTap(false)} className="w-8 h-8 rounded-lg bg-slate-100 text-slate-400 flex items-center justify-center">
-                  <X size={16} />
-                </button>
-              </div>
-
-              <form onSubmit={handleSimulateTapSubmit} className="space-y-4">
-                <div>
-                  <label className="text-[11px] font-bold text-slate-700 mb-1 block">Select Terminal</label>
-                  <select
-                    value={simDeviceId}
-                    onChange={e => setSimDeviceId(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800"
-                  >
-                    <option value="">-- Choose Gate Terminal --</option>
-                    {devices.map(d => <option key={d.id} value={d.id}>{d.deviceName} ({d.ip})</option>)}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-[11px] font-bold text-slate-700 mb-1 block">Select Member Punching</label>
-                  <select
-                    value={simMemberId}
-                    onChange={e => setSimMemberId(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800"
-                  >
-                    <option value="">-- Choose Member --</option>
-                    {members.map(m => <option key={m.id} value={m.id}>{m.name} ({m.phone})</option>)}
-                  </select>
-                </div>
-
-                <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
-                  <button type="button" onClick={() => setShowSimulateTap(false)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold">
-                    Cancel
-                  </button>
-                  <button type="submit" className="px-5 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold shadow-md cursor-pointer">
-                    ⚡ Trigger Punch Relay
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
     </div>
   );
 }
