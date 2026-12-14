@@ -9,7 +9,7 @@ import {
 } from '../controllers/member.controller';
 import { getAttendanceRecords, manualCheckIn, manualCheckOut, getLivePunch, getAttendanceFeed, createCheckIn, checkoutLog, triggerGateUnlock, getGateStatus, getAccessLogs, getDoorStatus, getDashboardAnalyticsFeed, getAttendanceSummaryFeed } from '../controllers/attendance.controller';
 import { getDevices, createDevice, updateDevice, deleteDevice, getDeviceLogs, triggerSimulationTap, restartDevice, queueConnectionTest, queueReadUsers, queueReadAttendance, getTesterStatus, queueSyncFirebase, queueImportUsers, startEnrollFingerprint, deleteEnrollment, syncMemberToDevice, queueMachineCommand, setBiometricAccess, getEnrollmentStatus, getEnrollmentCommandStatus, getPythonStatus, getLatestPunch, autoMapAllBiometrics } from '../controllers/device.controller';
-import { getInvoices, createInvoice, updateInvoice, deleteInvoice, markPaymentPaid } from '../controllers/billing.controller';
+import { getInvoices, createInvoice, updateInvoice, deleteInvoice, markPaymentPaid, recordBill } from '../controllers/billing.controller';
 import { 
   getWorkoutPlan, saveWorkoutPlan, getDietPlan, saveDietPlan,
   generateAIDiet, approveDietPlan, duplicateDietPlan, archiveDietPlan,
@@ -125,6 +125,7 @@ router.get('/devices/biometric/status/:memberId', getEnrollmentStatus);
 // Invoices & Billing
 router.get('/billing', getInvoices);
 router.post('/billing', createInvoice);
+router.post('/billing/record', recordBill);
 router.put('/billing/:id', updateInvoice);
 router.delete('/billing/:id', deleteInvoice);
 router.post('/billing/pay/:memberId', markPaymentPaid);

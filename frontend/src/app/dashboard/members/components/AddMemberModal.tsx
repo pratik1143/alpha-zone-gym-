@@ -123,7 +123,18 @@ function deduplicatePackages(rawPlans: any[]) {
   return Array.from(map.values());
 }
 
-export default function AddMemberModal({ isOpen, onClose, initialBiometricId = '', biometricAlreadyOnDevice = false, fingerprintDeviceId = '' }: AddMemberModalProps) {
+export default function AddMemberModal(props: AddMemberModalProps) {
+  const fetchPlans = useGymStore((state) => state.fetchPlans);
+  useEffect(() => {
+    fetchPlans();
+  }, [fetchPlans]);
+
+  // The form exists only while open, so every new member starts blank. When it
+  // stayed mounted, the last member's details and bill came back on reopening.
+  return props.isOpen ? <AddMemberForm {...props} /> : null;
+}
+
+function AddMemberForm({ isOpen, onClose, initialBiometricId = '', biometricAlreadyOnDevice = false, fingerprintDeviceId = '' }: AddMemberModalProps) {
   const { plans, fetchPlans, addMember, fetchPayments, members, fetchNextBiometricId } = useGymStore();
 
   useEffect(() => {
@@ -350,6 +361,14 @@ export default function AddMemberModal({ isOpen, onClose, initialBiometricId = '
   const [createdMember, setCreatedMember] = useState<any | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Turns the camera off if the form is closed while it is running.
+  useEffect(() => () => cameraStream?.getTracks().forEach((track) => track.stop()), [cameraStream]);
+
+  // Plans can arrive after the form has opened.
+  useEffect(() => {
+    if (!selectedPlan && activePlans.length > 0) setSelectedPlan(activePlans[0]);
+  }, [selectedPlan, activePlans]);
 
   // Auto-generate permanent sequential Biometric ID
   useEffect(() => {
@@ -2050,7 +2069,7 @@ export default function AddMemberModal({ isOpen, onClose, initialBiometricId = '
 
       {/* ── LIVE CAMERA CAPTURE MODAL ── */}
       {isCameraOpen && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
+        <div className="fixed inset-0 z-[10010] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
           <div className="bg-slate-900 text-white rounded-3xl p-6 max-w-md w-full space-y-4 text-center border border-slate-800 shadow-2xl">
             <div className="flex items-center justify-between pb-2 border-b border-slate-800">
               <h3 className="text-sm font-black flex items-center gap-2">
@@ -2101,7 +2120,7 @@ export default function AddMemberModal({ isOpen, onClose, initialBiometricId = '
 
       {/* Discard Confirmation Modal */}
       {showDiscardConfirm && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+        <div className="fixed inset-0 z-[10010] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
           <div className="bg-white rounded-3xl p-6 max-w-sm w-full space-y-4 text-center shadow-2xl border border-slate-200">
             <AlertCircle size={36} className="text-amber-500 mx-auto" />
             <h3 className="text-base font-black text-slate-900">Discard Member Registration?</h3>

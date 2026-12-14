@@ -149,7 +149,6 @@ export default function ClientProfileSystem() {
     const findInStore = (searchId: string) => {
       const storeMembers = useGymStore.getState().members || [];
       const target = String(searchId).trim().toLowerCase();
-      const cleanNum = target.replace(/^(az-2026-|az-)/i, '');
 
       return storeMembers.find((m: any) => {
         if (!m) return false;
@@ -164,13 +163,8 @@ export default function ClientProfileSystem() {
         if (mId === target || mUid === target || mDocId === target || mMemberId === target || mClientId === target || mCode === target) {
           return true;
         }
-        if (mPhone && target.replace(/\D/g, '') && (mPhone === target.replace(/\D/g, '') || mPhone.endsWith(target.replace(/\D/g, '')))) {
+        if (/^\d{10,}$/.test(target) && mPhone === target) {
           return true;
-        }
-        if (cleanNum && cleanNum.length >= 2) {
-          const mCleanMember = mMemberId.replace(/^(az-2026-|az-)/i, '');
-          const mCleanClient = mClientId.replace(/^(az-2026-|az-)/i, '');
-          if (mCleanMember === cleanNum || mCleanClient === cleanNum) return true;
         }
         return false;
       });
@@ -669,7 +663,7 @@ export default function ClientProfileSystem() {
       <div className="w-full">
         <AnimatePresence mode="wait">
           <motion.div key={activeTab} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.2 }}>
-            {activeTab === 'Profile' && <ProfileTab member={member} onOpenRenewModal={() => setShowRenewalModal(true)} />}
+            {activeTab === 'Profile' && <ProfileTab member={member} onOpenRenewModal={() => router.push(`/dashboard/billing/create?mode=renew&id=${encodeURIComponent(id)}`)} />}
             {activeTab === 'Billing' && <BillingTab member={member} />}
             {activeTab === 'Communication' && <CommunicationTab member={member} />}
             {activeTab === 'Attendance' && <AttendanceTab member={member} />}

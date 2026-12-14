@@ -190,8 +190,8 @@ export function calculateUpgradeBill(params: UpgradeBillParams): UpgradeBillResu
  * - phone number
  * - member name
  */
-export function resolveMemberIdentifierKeys(member: any): { keysSet: Set<string>; cleanNumsSet: Set<string>; phone: string; name: string } {
-  if (!member) return { keysSet: new Set(), cleanNumsSet: new Set(), phone: '', name: '' };
+export function resolveMemberIdentifierKeys(member: any): { keysSet: Set<string>; phone: string; name: string } {
+  if (!member) return { keysSet: new Set(), phone: '', name: '' };
 
   const storeMembers = typeof window !== 'undefined' ? (useGymStore.getState?.()?.members || []) : [];
   
@@ -206,14 +206,14 @@ export function resolveMemberIdentifierKeys(member: any): { keysSet: Set<string>
       const smMemberId = String(sm.memberId || '').toLowerCase();
       const smClientId = String(sm.clientId || '').toLowerCase();
       const smPhone = String(sm.phone || '').replace(/\D/g, '');
-      const smName = String(sm.name || '').trim().toLowerCase();
+      // Only the whole ID or the whole phone number: a part of either, or a
+      // shared name, would pick up someone else.
       return (
         smId === searchTarget ||
         smDocId === searchTarget ||
         smMemberId === searchTarget ||
         smClientId === searchTarget ||
-        (smPhone && searchTarget.replace(/\D/g, '') && smPhone.endsWith(searchTarget.replace(/\D/g, ''))) ||
-        (smName && smName === searchTarget)
+        (/^\d{10,}$/.test(searchTarget) && smPhone === searchTarget)
       );
     });
     if (storeMatch) {
@@ -235,25 +235,13 @@ export function resolveMemberIdentifierKeys(member: any): { keysSet: Set<string>
 
   if (m.clientId) {
     rawKeys.push(`member_${m.clientId}`);
-    rawKeys.push(`member_AZ-${m.clientId}`);
-    rawKeys.push(`member_AZ-2026-${m.clientId}`);
+    rawKeys.push(`AZ-${m.clientId}`);
   }
   if (m.memberId) {
     rawKeys.push(`member_${m.memberId}`);
   }
 
-  const keysSet = new Set<string>();
-  const cleanNumsSet = new Set<string>();
-
-  rawKeys.forEach(k => {
-    if (!k) return;
-    const lower = k.trim().toLowerCase();
-    keysSet.add(lower);
-
-    // Extract numeric portion (e.g. "AZ-2026-0028" -> "28" or "0028")
-    const cleanNum = lower.replace(/^(member_|az-2026-|az-)/i, '').replace(/^0+/, '');
-    if (cleanNum) cleanNumsSet.add(cleanNum);
-  });
+  const keysSet = new Set<string>(rawKeys.filter(Boolean).map((k) => k.trim().toLowerCase()));
 
   const rawPhone = m.phone || m.mobile || m.memberPhone || '';
   const phone = String(rawPhone).replace(/\D/g, '');
@@ -261,55 +249,50 @@ export function resolveMemberIdentifierKeys(member: any): { keysSet: Set<string>
   const rawName = m.name || m.memberName || '';
   const name = String(rawName).trim().toLowerCase();
 
-  return { keysSet, cleanNumsSet, phone, name };
+  return { keysSet, phone, name };
 }
 
 /**
  * 2. MATCH AN INVOICE RECORD AGAINST MEMBER IDENTIFIERS
  */
-export function isInvoiceMatchingMember(inv: any, memberInfo: { keysSet: Set<string>; cleanNumsSet: Set<string>; phone: string; name: string }): boolean {
+export function isInvoiceMatchingMember(inv: any, memberInfo: { keysSet: Set<string>; phone: string; name: string }): boolean {
   if (!inv || inv.deleted === true || String(inv.status || '').toLowerCase() === 'void' || inv.isDuplicate === true) {
     return false;
   }
 
-  const { keysSet, cleanNumsSet, phone, name } = memberInfo;
+  const { keysSet, phone } = memberInfo;
 
-  const invKeys = [
-    inv.memberId,
-    inv.clientId,
-    inv.uid,
-    inv.docId,
-    inv.memberCode,
-    inv.employeeId,
-    inv.userId,
-    inv.id
-  ].filter(Boolean).map(x => String(x).trim().toLowerCase());
+  const invKeys = [inv.memberId, inv.clientId, inv.uid, inv.memberCode, inv.userId]
+    .filter(Boolean).map(x => String(x).trim().toLowerCase());
 
-  // Direct match on any key
-  for (const ik of invKeys) {
-    if (keysSet.has(ik)) return true;
+  // A bill that says whose it is goes to that member only. Matching the number
+  // inside an ID once put imported member 8's bill on new member AZ-2026-0008.
+  if (invKeys.length > 0) return invKeys.some((key) => keysSet.has(key));
 
-    const invCleanNum = ik.replace(/^(member_|az-2026-|az-)/i, '').replace(/^0+/, '');
-    if (invCleanNum && cleanNumsSet.has(invCleanNum)) return true;
-  }
+  // Very old rows without any ID: the full phone number is the only safe link.
+  const invPhone = String(inv.memberPhone || inv.phone || inv.mobile || '').replace(/\D/g, '');
+  return phone.length >= 10 && invPhone.slice(-10) === phone.slice(-10);
+}
 
-  // Phone match as secondary fallback
-  if (phone && phone.length >= 7) {
-    const invPhone = String(inv.memberPhone || inv.phone || inv.mobile || '').replace(/\D/g, '');
-    if (invPhone && (invPhone === phone || invPhone.endsWith(phone) || phone.endsWith(invPhone))) {
-      return true;
-    }
-  }
-
-  // Name match fallback if member name matches exactly
-  if (name && name.length >= 3) {
-    const invName = String(inv.memberName || inv.name || '').trim().toLowerCase();
-    if (invName && invName === name) {
-      return true;
-    }
-  }
-
-  return false;
+/** Drops the second and third copy of a bill, keeping the first one given. */
+export function uniqueBills(records: any[]): any[] {
+  const seen = new Set<string>();
+  return records.filter((record: any) => {
+    if (!record) return false;
+    const type = /pt/i.test(String(record.billingType || record.invoiceType || record.transactionType || '')) ? 'pt' : 'gym';
+    const number = String(record.invoiceNumber || record.invoiceNo || record.invoice || '').trim().toLowerCase();
+    // Without a number, the same package over the same dates is the same bill.
+    const period = `${record.startDate || ''}|${record.expiryDate || ''}`;
+    const keys = [
+      record.id ? `id:${record.id}` : '',
+      number ? `no:${type}:${number}` : '',
+      !number && period !== '|' ? `period:${type}:${period}` : ''
+    ].filter(Boolean);
+    if (keys.some((key) => seen.has(key))) return false;
+    keys.forEach((key) => seen.add(key));
+    if (period !== '|') seen.add(`period:${type}:${period}`);
+    return true;
+  });
 }
 
 /**
@@ -477,33 +460,18 @@ export function listenMemberBillingTransactions(
   ];
 
   const buildNormalizedList = (matchedDocs: any[]) => {
-    const combinedMap = new Map<string, any>();
-
-    // 0. Store payments matching this member
+    // Payment documents come first; the copies kept inside the member record
+    // only add bills that exist nowhere else.
     const storePayments = typeof window !== 'undefined' ? (useGymStore.getState?.()?.payments || []) : [];
-    const matchedStoreDocs = storePayments.filter((inv: any) => isInvoiceMatchingMember(inv, memberInfo));
-    matchedStoreDocs.forEach((inv: any) => {
-      const key = inv.id || inv.invoiceNumber || inv.invoice || `store_${Math.random()}`;
-      combinedMap.set(key, inv);
-    });
-
-    // 1. Live Firestore matches
-    matchedDocs.forEach((inv: any) => {
-      const key = inv.id || inv.invoiceNumber || inv.invoice || `live_${Math.random()}`;
-      combinedMap.set(key, inv);
-    });
-
-    // 2. Embedded history matches
-    embeddedRaw.forEach((inv: any, idx: number) => {
-      const key = inv?.id || inv?.invoiceNumber || inv?.invoice || `emb_${idx}`;
-      if (!combinedMap.has(key)) {
-        combinedMap.set(key, inv);
-      }
-    });
+    const combined = uniqueBills([
+      ...matchedDocs,
+      ...storePayments.filter((inv: any) => isInvoiceMatchingMember(inv, memberInfo)),
+      ...embeddedRaw
+    ]);
 
     // Normalize only genuine payment documents / explicit embedded billing records.
     // A membership's dates and price are not proof that a bill was issued or paid.
-    const normalizedAll = Array.from(combinedMap.values()).map(raw => normalizeBillingTransaction(raw, member));
+    const normalizedAll = combined.map(raw => normalizeBillingTransaction(raw, member));
 
     // Never present a synthetic member-summary row as a real receipt. In particular,
     // INV-LEG-{clientId} can be an inferred fallback, not an issued legacy invoice.

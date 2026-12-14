@@ -11,8 +11,10 @@ import {
   Percent, Tag, DollarSign, Dumbbell, User, Award, ArrowRight, Eye, FileText
 } from 'lucide-react';
 import { db } from '@/lib/firebase';
-import { collection, addDoc, arrayUnion, doc, updateDoc, getDocs, getDoc, query, where, writeBatch } from 'firebase/firestore';
+import { collection, doc, getDocs, query, where } from 'firebase/firestore';
 import { useGymStore } from '@/store';
+import API from '@/services/api';
+import { membershipEngine } from '@/lib/engines/membershipEngine';
 import toast from '@/lib/toast';
 import { formatDate, formatPhoneNumber, cleanPlanName } from '@/lib/utils';
 import OfficialInvoiceReceipt from '../../components/OfficialInvoiceReceipt';
@@ -28,12 +30,12 @@ const BLUE_GRADIENT_HOVER = 'hover:from-[#064A9B] hover:to-[#043775]';
 type BillingMode = 'new' | 'renew' | 'upgrade' | 'pt' | 'collect' | 'edit';
 
 const MODE_METADATA: Record<BillingMode, { title: string; subtitle: string }> = {
-  upgrade: { title: 'BILLING TERMINAL', subtitle: 'Membership Upgrade & Payment' },
-  renew: { title: 'BILLING TERMINAL', subtitle: 'Membership Renewal & Extension' },
-  new: { title: 'BILLING TERMINAL', subtitle: 'New Membership Enrollment' },
-  pt: { title: 'BILLING TERMINAL', subtitle: 'Personal Training Session Billing' },
-  collect: { title: 'BILLING TERMINAL', subtitle: 'Pending Payment & Balance Settlement' },
-  edit: { title: 'BILLING TERMINAL', subtitle: 'Invoice Revision & Adjustment' },
+  new: { title: 'NEW BILL', subtitle: 'New membership bill' },
+  renew: { title: 'RENEWAL BILL', subtitle: 'Extend the membership' },
+  upgrade: { title: 'UPGRADE BILL', subtitle: 'Change to a bigger package' },
+  pt: { title: 'PT BILL', subtitle: 'Personal training bill' },
+  collect: { title: 'COLLECT PENDING', subtitle: 'Take the balance on an existing bill' },
+  edit: { title: 'EDIT BILL', subtitle: 'Correct an existing bill' },
 };
 
 function UniversalBillingTerminalContent() {
@@ -45,7 +47,15 @@ function UniversalBillingTerminalContent() {
 
   const { members, plans, payments, fetchMembers, fetchPlans, fetchPayments } = useGymStore();
 
+  const invoiceParam = searchParams.get('invoice') || '';
+  const trainerParam = searchParams.get('trainer') || '';
+  const trainerNameParam = searchParams.get('trainerName') || '';
+
   const [activeMode, setActiveMode] = useState<BillingMode>(modeParam);
+  // Editing a bill and collecting its balance both change the saved bill.
+  const isEdit = activeMode === 'edit' || activeMode === 'collect';
+  const [editExpiry, setEditExpiry] = useState('');
+  const [editReady, setEditReady] = useState(false);
   const [selectedMemberId, setSelectedMemberId] = useState<string>(memberIdParam);
   const [memberSearch, setMemberSearch] = useState('');
   const [showMemberDropdown, setShowMemberDropdown] = useState(false);
@@ -78,7 +88,6 @@ function UniversalBillingTerminalContent() {
   const selectedMember = useMemo(() => {
     if (!selectedMemberId) return null;
     const target = selectedMemberId.trim().toLowerCase();
-    const cleanNum = target.replace(/^(az-2026-|az-)/i, '');
 
     return members.find((m: any) => {
       if (!m) return false;
@@ -91,11 +100,6 @@ function UniversalBillingTerminalContent() {
 
       if (mId === target || mUid === target || mDocId === target || mMemberId === target || mClientId === target || mCode === target) {
         return true;
-      }
-      if (cleanNum && cleanNum.length >= 2) {
-        const mCleanMember = mMemberId.replace(/^(az-2026-|az-)/i, '');
-        const mCleanClient = mClientId.replace(/^(az-2026-|az-)/i, '');
-        if (mCleanMember === cleanNum || mCleanClient === cleanNum) return true;
       }
       return false;
     }) || null;
@@ -148,6 +152,7 @@ function UniversalBillingTerminalContent() {
     const prefix = activeMode === 'pt' ? 'INV-PT' : (activeMode === 'upgrade' ? 'INV-UPG' : (activeMode === 'renew' ? 'INV-REN' : 'INV-MEM'));
     return `${prefix}-${YMD}-${randomSeq}`;
   }, [activeMode, selectedMemberId]);
+  
 
   // ── DATE CALCULATIONS ──────────────────────────────────────────────────
   const todayYMD = useMemo(() => getCanonicalISTDate(), []);
@@ -156,6 +161,23 @@ function UniversalBillingTerminalContent() {
   const [startDate, setStartDate] = useState(todayYMD); // Membership start date
 
   // Dynamic Catalog of Packages
+  // The saved bill being edited, or the newest one with money still to collect.
+  const editInvoice: any = useMemo(() => {
+    if (!isEdit) return null;
+    const wanted = invoiceParam.toLowerCase();
+    if (wanted) {
+      return payments.find((p: any) => [p.id, p.invoiceNumber, p.invoice].some((key) => String(key || '').toLowerCase() === wanted)) || null;
+    }
+    if (!selectedMember) return null;
+    const info = resolveMemberIdentifierKeys(selectedMember);
+    const due = (p: any) => Number(p.pendingAmount ?? p.outstandingAmount ?? p.balanceAmount ?? 0);
+    return payments
+      .filter((p: any) => isInvoiceMatchingMember(p, info) && due(p) > 0)
+      .sort((a: any, b: any) => String(b.date || b.createdAt || '').localeCompare(String(a.date || a.createdAt || '')))[0] || null;
+  }, [isEdit, invoiceParam, payments, selectedMember]);
+
+  const isPtFlow = activeMode === 'pt' || (isEdit && /pt/i.test(String(editInvoice?.billingType || editInvoice?.invoiceType || editInvoice?.transactionType || '')));
+
   const activePackages = useMemo(() => {
     if (plans.length > 0) {
       return plans.filter((p: any) => {
@@ -163,7 +185,7 @@ function UniversalBillingTerminalContent() {
         const type = String(p.type || p.planType || p.packageType || '').toLowerCase();
         const isPt = type.includes('pt') || type.includes('personal training') ||
           String(p.name || '').toLowerCase().includes('pt') || String(p.badge || '').toLowerCase().includes('personal training');
-        return activeMode === 'pt' ? isPt : !isPt;
+        return isPtFlow ? isPt : !isPt;
       }).map((p: any) => ({
         ...p,
         id: p.id,
@@ -172,10 +194,10 @@ function UniversalBillingTerminalContent() {
         durationDays: Number(p.durationDays) || 0,
         duration: p.duration || '',
         price: Number(p.price) || 0,
-        tag: p.badge || p.tag || (activeMode === 'pt' ? 'Personal Training' : 'Popular')
+        tag: p.badge || p.tag || (isPtFlow ? 'Personal Training' : 'Popular')
       }));
     }
-    if (activeMode === 'pt') return [];
+    if (isPtFlow) return [];
     return [
       { id: 'p1', name: '1 Month Standard', durationMonths: 1, price: 3000, tag: 'Standard' },
       { id: 'p2', name: '3 Months Prime', durationMonths: 3, price: 6500, tag: 'Popular' },
@@ -183,12 +205,13 @@ function UniversalBillingTerminalContent() {
       { id: 'p4', name: '6 Months Executive', durationMonths: 6, price: 9500, tag: 'Saver' },
       { id: 'p5', name: '12 Months VIP', durationMonths: 12, price: 14000, tag: 'Annual Pro' },
     ];
-  }, [plans, activeMode]);
+  }, [plans, isPtFlow]);
 
   const [selectedPackage, setSelectedPackage] = useState<any>(activePackages[1] || activePackages[0]);
   const [packagePrice, setPackagePrice] = useState<number>(activePackages[1]?.price || 6500);
 
   useEffect(() => {
+    if (isEdit) return; // The saved bill decides the package and price.
     const currentChoice = activePackages.find((pkg: any) => pkg.id === selectedPackage?.id);
     const nextChoice = currentChoice || activePackages[0] || null;
     setSelectedPackage(nextChoice);
@@ -197,10 +220,10 @@ function UniversalBillingTerminalContent() {
 
   // Auto set start date based on continuation rules
   useEffect(() => {
-    if (selectedMember) {
+    if (selectedMember && !isEdit) {
       if (activeMode === 'pt') {
         setStartDate(todayYMD);
-      } else if (activeMode === 'renew' || activeMode === 'upgrade') {
+      } else if (activeMode === 'renew' || activeMode === 'upgrade' || activeMode === 'new') {
         const curExpStr = selectedMember.expiryDate;
         const curExp = curExpStr ? new Date(curExpStr) : null;
         if (curExp && curExp.getTime() > Date.now()) {
@@ -226,12 +249,17 @@ function UniversalBillingTerminalContent() {
         ? Number(durationMatch[1]) * (durationMatch[2].startsWith('year') ? 365 : durationMatch[2].startsWith('month') ? 30 : 1)
         : (Number(selectedPackage?.durationMonths) || 1) * 30);
       baseDate.setDate(baseDate.getDate() + durationDays);
+    } else if (Number(selectedPackage?.durationMonths) > 0) {
+      baseDate.setMonth(baseDate.getMonth() + Number(selectedPackage.durationMonths));
     } else {
-      const monthsToAdd = selectedPackage?.durationMonths || 3;
-      baseDate.setMonth(baseDate.getMonth() + monthsToAdd);
+      // The same rule as Add Member. It used to give 3 months to any plan without a month count.
+      const length = Number(selectedPackage?.durationDays) > 0 ? `${selectedPackage.durationDays} days` : String(selectedPackage?.duration || selectedPackage?.name || '1 Month');
+      return membershipEngine.calculateMembershipExpiry(startDate || todayYMD, length);
     }
     return baseDate.toISOString().split('T')[0];
   }, [activeMode, startDate, selectedPackage, todayYMD]);
+
+  const expiryDate = isEdit ? editExpiry : calculatedExpiryDate;
 
   // ── PREVIOUS MEMBERSHIP FINANCIAL SNAPSHOT & CARRY FORWARD ─────────────
   const currentMembershipSnapshot = useMemo(() => {
@@ -319,7 +347,7 @@ function UniversalBillingTerminalContent() {
   }, [selectedMember, payments, todayYMD]);
 
   // Carry Forward Amount (For standard renewal/new: pending balance; For upgrade: credit adjustment)
-  const carryForwardAmount = activeMode === 'pt' ? 0 : (activeMode === 'upgrade' ? currentMembershipSnapshot.alreadyPaid : currentMembershipSnapshot.currentPending);
+  const carryForwardAmount = isPtFlow || isEdit ? 0 : (activeMode === 'upgrade' ? currentMembershipSnapshot.alreadyPaid : currentMembershipSnapshot.currentPending);
 
   // ── DISCOUNT & ACCOUNTING ENGINE ───────────────────────────────────────
   const [discountType, setDiscountType] = useState<'flat' | 'percent'>('flat');
@@ -344,6 +372,9 @@ function UniversalBillingTerminalContent() {
   }, [currentMembershipSnapshot, packagePrice, discountAmount]);
 
   const finalPayable = useMemo(() => {
+    if (isEdit) {
+      return Math.max(0, packagePrice - discountAmount + (Number(editInvoice?.taxAmount) || 0));
+    }
     if (activeMode === 'pt') {
       return Math.max(0, packagePrice - discountAmount);
     }
@@ -352,7 +383,7 @@ function UniversalBillingTerminalContent() {
     }
     const netCurrentPackage = Math.max(0, packagePrice - discountAmount);
     return netCurrentPackage + currentMembershipSnapshot.currentPending;
-  }, [activeMode, upgradeCalc, packagePrice, discountAmount, currentMembershipSnapshot]);
+  }, [activeMode, isEdit, editInvoice, upgradeCalc, packagePrice, discountAmount, currentMembershipSnapshot]);
 
   // ── AMOUNT PAID & REMAINING PENDING ───────────────────────────────────
   const [paymentMethod, setPaymentMethod] = useState<'UPI' | 'Cash' | 'Card' | 'Bank Transfer' | 'QR' | 'Split'>('UPI');
@@ -381,6 +412,29 @@ function UniversalBillingTerminalContent() {
   const [submitting, setSubmitting] = useState(false);
   const [successInvoice, setSuccessInvoice] = useState<any | null>(null);
 
+  useEffect(() => {
+    if (!editInvoice || editReady) return;
+    const bill = normalizeBillingTransaction(editInvoice, selectedMember) as any;
+    const price = Number(editInvoice.originalAmount ?? editInvoice.packagePrice ?? bill.originalAmount) || 0;
+    const planName = editInvoice.plan || editInvoice.packageName || bill.plan;
+    const known = activePackages.find((pkg: any) => String(pkg.name).toLowerCase() === String(planName).toLowerCase());
+    setSelectedMemberId((current) => current || String(editInvoice.memberId || ''));
+    setSelectedPackage(known || { id: 'saved', name: planName, price });
+    setPackagePrice(price);
+    setDiscountType('flat');
+    setDiscountValue(Number(editInvoice.discountAmount ?? editInvoice.discount) || 0);
+    setPaymentMethod((editInvoice.paymentMethod || editInvoice.method || 'UPI') as any);
+    setUserEditedPaid(true);
+    setAmountPaidToday(Number(editInvoice.amountPaid ?? editInvoice.paid) || 0);
+    const billedOn = String(editInvoice.date || editInvoice.billingDate || editInvoice.createdAt || '').slice(0, 10);
+    if (billedOn) setBillDate(billedOn);
+    setStartDate(String(editInvoice.startDate || selectedMember?.startDate || todayYMD).slice(0, 10));
+    setEditExpiry(String(editInvoice.expiryDate || selectedMember?.expiryDate || '').slice(0, 10));
+    setEditReady(true);
+  }, [editInvoice, editReady, selectedMember, activePackages, todayYMD]);
+
+  const shownInvoiceNo = (isEdit && (editInvoice?.invoiceNumber || editInvoice?.invoice)) || fixedInvoiceNo;
+
   const handleSelectPackageCard = (pkg: any) => {
     setSelectedPackage(pkg);
     setPackagePrice(pkg.price);
@@ -395,6 +449,10 @@ function UniversalBillingTerminalContent() {
       toast.error(`Please select a member for this ${activeMode}.`);
       return;
     }
+    if (isEdit && !editInvoice) {
+      toast.error(activeMode === 'collect' ? 'This member has no pending bill.' : 'This bill could not be found.');
+      return;
+    }
     if (!selectedPackage) {
       toast.error(activeMode === 'pt' ? 'No active PT plans are available. Add a PT plan first.' : 'No active packages are available.');
       return;
@@ -402,10 +460,72 @@ function UniversalBillingTerminalContent() {
     if (submitting) return; // Prevent double click
     setSubmitting(true);
 
+    if (isEdit) {
+      try {
+        const oldNet = Number(editInvoice.netPayable ?? editInvoice.amount) || 0;
+        const oldPaid = Number(editInvoice.amountPaid ?? editInvoice.paid) || 0;
+        const status = remainingPending <= 0 ? 'paid' : (amountPaidToday > 0 ? 'partial' : 'pending');
+        const changes = {
+          plan: selectedPackage.name,
+          packageName: selectedPackage.name,
+          originalAmount: packagePrice,
+          discountAmount,
+          discount: discountAmount,
+          taxAmount: Number(editInvoice.taxAmount) || 0,
+          netPayable: finalPayable,
+          amount: finalPayable,
+          amountPaid: amountPaidToday,
+          paid: amountPaidToday,
+          pendingAmount: remainingPending,
+          balanceAmount: remainingPending,
+          outstandingAmount: remainingPending,
+          paymentMethod,
+          method: paymentMethod,
+          status,
+          paymentStatus: status,
+          date: billDate,
+          startDate,
+          expiryDate,
+        };
+        await API.put(`/billing/${editInvoice.id}`, changes);
+
+        // The member record follows only when this is their latest membership bill.
+        const info = resolveMemberIdentifierKeys(selectedMember);
+        const newer = payments.some((p: any) => p.id !== editInvoice.id && !/pt/i.test(String(p.billingType || '')) && isInvoiceMatchingMember(p, info)
+          && String(p.date || p.createdAt || '') > String(editInvoice.date || editInvoice.createdAt || ''));
+        const totals = {
+          totalBilled: Math.max(0, (Number(selectedMember.totalBilled) || oldNet) - oldNet + finalPayable),
+          totalPaid: Math.max(0, (Number(selectedMember.totalPaid) || oldPaid) - oldPaid + amountPaidToday),
+        };
+        await API.put(`/members/${selectedMember.id}`, {
+          ...totals,
+          outstandingBalance: Math.max(0, totals.totalBilled - totals.totalPaid),
+          ...(!isPtFlow && !newer ? {
+            plan: selectedPackage.name,
+            startDate,
+            expiryDate,
+            paymentStatus: status,
+            ...(selectedMember.status === 'frozen' ? {} : { status: expiryDate >= todayYMD ? 'active' : 'expired' }),
+          } : {}),
+        });
+
+        await fetchMembers(true);
+        await fetchPayments(true);
+        setSuccessInvoice({ ...editInvoice, ...changes, invoiceNumber: shownInvoiceNo });
+        toast.success(`Bill ${shownInvoiceNo} saved.`);
+      } catch (err: any) {
+        toast.error('Could not save the bill: ' + (err?.response?.data?.error || err?.message || err));
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
     const isRenew = activeMode === 'renew';
+    const isNew = activeMode === 'new';
     const isPtBill = activeMode === 'pt';
     const normalizedPaymentDate = getCanonicalISTDate(billDate);
-    const newPaymentRef = doc(collection(db, 'payments'));
+    const newPaymentRef = { id: doc(collection(db, 'payments')).id };
     const transactionId = `TXN-${normalizedPaymentDate.replace(/-/g, '')}-${Math.floor(1000 + Math.random() * 9000)}`;
 
     const payStatus = remainingPending <= 0 ? 'paid' : (amountPaidToday > 0 ? 'partial' : 'pending');
@@ -438,17 +558,17 @@ function UniversalBillingTerminalContent() {
       memberName: selectedMember.name,
       memberPhone: selectedMember.phone || '',
       mode: activeMode.toUpperCase(),
-      transactionType: isPtBill ? 'pt_payment' : (isRenew ? 'membership_renewal' : 'membership_upgrade'),
+      transactionType: isPtBill ? 'pt_payment' : (isRenew ? 'membership_renewal' : (isNew ? 'membership_payment' : 'membership_upgrade')),
       billingType: isPtBill ? 'PT' : 'membership',
       ...(isPtBill ? { invoiceType: 'PT', packageType: 'PT' } : {}),
-      plan: selectedPackage?.name || (isRenew ? 'Renewed Membership' : 'Upgraded Membership'),
-      packageName: selectedPackage?.name || (isRenew ? 'Renewed Membership' : 'Upgraded Membership'),
+      plan: selectedPackage?.name || 'Membership',
+      packageName: selectedPackage?.name || 'Membership',
       ...(isPtBill ? {
         packageId: selectedPackage.id,
         duration: selectedPackage.duration || selectedPackage.name,
         durationDays: selectedPackage.durationDays || undefined,
-        trainerId: selectedMember.trainerId || '',
-        trainerName: selectedMember.trainerName || selectedMember.trainer || 'Personal Trainer',
+        trainerId: trainerParam || selectedMember.trainerId || '',
+        trainerName: trainerNameParam || selectedMember.trainerName || selectedMember.trainer || 'Personal Trainer',
       } : {}),
 
       // Previous Billing Relationship
@@ -496,21 +616,18 @@ function UniversalBillingTerminalContent() {
         ? `Personal Training package ${selectedPackage?.name} from ${startDate} to ${calculatedExpiryDate}`
         : isRenew
           ? `Membership renewed to ${selectedPackage?.name} from ${startDate} to ${calculatedExpiryDate}`
-          : `Membership upgraded to ${selectedPackage?.name}. Credit adjustment: -₹${upgradeCalc.carryForwardCredit}`,
+          : isNew
+            ? `${selectedPackage?.name} membership from ${startDate} to ${calculatedExpiryDate}`
+            : `Membership upgraded to ${selectedPackage?.name}. Credit adjustment: -₹${upgradeCalc.carryForwardCredit}`,
     };
 
     try {
-      // PHASE 14: ATOMIC BATCH WRITE
-      const batch = writeBatch(db);
-
-      // 1. Add canonical payment document to payments collection
-      batch.set(newPaymentRef, billPayload);
-
-      // 2. Update Member Record atomically
-      const memberRef = doc(db, 'members', selectedMember.id);
+      // The server writes the bill and the member together.
+      let memberUpdates: Record<string, unknown> = {};
+      let ptRecord: Record<string, unknown> | null = null;
       if (isPtBill) {
         const ptDuration = selectedPackage.duration || selectedPackage.name;
-        const trainerName = selectedMember.trainerName || selectedMember.trainer || 'Personal Trainer';
+        const trainerName = trainerNameParam || selectedMember.trainerName || selectedMember.trainer || 'Personal Trainer';
         const ptDetails = {
           id: fixedInvoiceNo,
           invoiceNo: fixedInvoiceNo,
@@ -523,7 +640,7 @@ function UniversalBillingTerminalContent() {
           amount: packagePrice,
           startDate,
           expiryDate: calculatedExpiryDate,
-          trainerId: selectedMember.trainerId || '',
+          trainerId: trainerParam || selectedMember.trainerId || '',
           trainerName,
           status: 'ACTIVE',
           paymentStatus: payStatus,
@@ -531,7 +648,8 @@ function UniversalBillingTerminalContent() {
           updatedAt: new Date().toISOString(),
         };
 
-        batch.update(memberRef, {
+        ptRecord = { ...billPayload, trainerName };
+        memberUpdates = {
           pt: { ...(selectedMember.pt || {}), ...ptDetails, enabled: true },
           ptMembership: { ...(selectedMember.ptMembership || {}), ...ptDetails },
           ptPlan: selectedPackage.name,
@@ -539,14 +657,14 @@ function UniversalBillingTerminalContent() {
           ptExpiryDate: calculatedExpiryDate,
           ptDuration: ptDuration,
           ptAmount: packagePrice,
-          ptHistory: arrayUnion({ ...billPayload, trainerName }),
+          ...(trainerParam ? { trainerId: trainerParam, trainerName } : {}),
           updatedAt: new Date().toISOString(),
-        });
+        };
       } else {
         const newTotalPaid = (Number(selectedMember.totalPaid) || 0) + amountPaidToday;
         const newTotalBilled = (Number(selectedMember.totalBilled) || 0) + finalPayable;
 
-        batch.update(memberRef, {
+        memberUpdates = {
           plan: selectedPackage?.name || selectedMember.plan,
           price: packagePrice,
           startDate: startDate,
@@ -557,23 +675,10 @@ function UniversalBillingTerminalContent() {
           totalPaid: newTotalPaid,
           outstandingBalance: remainingPending,
           updatedAt: new Date().toISOString(),
-        });
+        };
       }
 
-      await batch.commit();
-
-      // PHASE 2: WRITE SUCCESS & READBACK TRACE
-      console.log('[BILLING WRITE SUCCESS]', {
-        collection: 'payments',
-        documentId: newPaymentRef.id,
-      });
-
-      const readbackSnap = await getDoc(newPaymentRef);
-      console.log('[BILLING READBACK]', {
-        collection: 'payments',
-        documentId: newPaymentRef.id,
-        data: readbackSnap.data(),
-      });
+      await API.post('/billing/record', { payment: billPayload, memberUpdates, ptRecord }, { timeout: 30000 });
 
       const savedInvoice = { ...billPayload };
 
@@ -582,10 +687,10 @@ function UniversalBillingTerminalContent() {
       await fetchPayments(true);
 
       setSuccessInvoice(savedInvoice);
-      toast.success(`${isPtBill ? 'PT bill' : (isRenew ? 'Renewal' : 'Upgrade')} ${fixedInvoiceNo} created! 🎉`);
+      toast.success(`Bill ${fixedInvoiceNo} created! 🎉`);
     } catch (err: any) {
       console.error('Billing execution error:', err);
-      toast.error(`Failed to create ${activeMode} invoice: ` + (err?.message || err));
+      toast.error('Could not save the bill: ' + (err?.response?.data?.error || err?.message || err));
     } finally {
       setSubmitting(false);
     }
@@ -628,7 +733,7 @@ function UniversalBillingTerminalContent() {
             <Receipt size={16} className="text-[#0B5CBE]" />
             <div className="text-right">
               <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Invoice No</span>
-              <span className="font-mono text-xs font-black text-slate-900">{fixedInvoiceNo}</span>
+              <span className="font-mono text-xs font-black text-slate-900">{shownInvoiceNo}</span>
             </div>
           </div>
 
@@ -650,7 +755,7 @@ function UniversalBillingTerminalContent() {
 
             <div>
               <h2 className="text-2xl font-black text-slate-900">
-                {activeMode === 'pt' ? 'PT BILL CREATED ✓' : activeMode === 'renew' ? 'RENEWAL SUCCESSFUL ✓' : 'UPGRADE SUCCESSFUL ✓'}
+                BILL SAVED ✓
               </h2>
               <p className="text-xs font-semibold text-slate-500 mt-1">
                 Transaction <code className="font-mono bg-slate-100 px-2 py-0.5 rounded text-slate-800 font-bold">{successInvoice.invoiceNumber}</code> has been confirmed.
@@ -664,7 +769,7 @@ function UniversalBillingTerminalContent() {
               </div>
               <div>
                 <span className="text-[10px] font-bold text-slate-400 uppercase">
-                  {activeMode === 'pt' ? 'PT Package' : activeMode === 'renew' ? 'Renewed Package' : 'Upgraded To'}
+                  Package
                 </span>
                 <p className="font-black text-[#0B5CBE] mt-0.5">{successInvoice.plan}</p>
               </div>
@@ -673,7 +778,7 @@ function UniversalBillingTerminalContent() {
                 <p className="font-black text-emerald-700 font-mono mt-0.5">₹{successInvoice.amountPaid.toLocaleString('en-IN')}</p>
               </div>
               <div>
-                  <span className="text-[10px] font-bold text-slate-400 uppercase">{activeMode === 'pt' ? 'PT Expires' : 'New Expiry'}</span>
+                  <span className="text-[10px] font-bold text-slate-400 uppercase">Expires</span>
                 <p className="font-black text-slate-900 font-mono mt-0.5">{formatDate(successInvoice.expiryDate)}</p>
               </div>
             </div>
@@ -712,7 +817,7 @@ function UniversalBillingTerminalContent() {
               {/* ── STEP 1: MEMBER PROFILE & CURRENT MEMBERSHIP SNAPSHOT ───────── */}
               <div className="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs space-y-4">
                 <span className="text-[10px] font-black uppercase tracking-wider text-[#0B5CBE] block">
-                  STEP 1 — {activeMode === 'pt' ? 'MEMBER & PT PLAN' : activeMode === 'renew' ? 'RENEW MEMBER PROFILE' : 'UPGRADE MEMBER PROFILE'}
+                  STEP 1 — MEMBER
                 </span>
 
                 {/* Search / Select Member Dropdown */}
@@ -889,7 +994,7 @@ function UniversalBillingTerminalContent() {
               {/* ── STEP 2: SELECT MEMBERSHIP PACKAGE ──────────────────────── */}
               <div className="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs space-y-3">
                 <span className="text-[10px] font-black uppercase tracking-wider text-[#0B5CBE] block">
-                  STEP 2 — {activeMode === 'pt' ? 'SELECT PT PLAN' : activeMode === 'renew' ? 'SELECT RENEWAL PACKAGE' : 'SELECT NEW MEMBERSHIP PACKAGE'}
+                  STEP 2 — PACKAGE
                 </span>
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -937,10 +1042,10 @@ function UniversalBillingTerminalContent() {
               {/* ── STEP 3: MEMBERSHIP DATES & START OPTION ─────────────────────────── */}
               <div className="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs space-y-3">
                 <span className="text-[10px] font-black uppercase tracking-wider text-[#0B5CBE] block">
-                  STEP 3 — {activeMode === 'pt' ? 'PT PLAN DATES' : activeMode === 'renew' ? 'RENEWAL DATES & START OPTION' : 'UPGRADE DATES'}
+                  STEP 3 — DATES
                 </span>
 
-                {activeMode === 'renew' && (
+                {(activeMode === 'renew' || activeMode === 'new') && (
                   <div className="flex flex-wrap items-center gap-2 mb-2 p-3 bg-blue-50/60 rounded-xl border border-blue-100">
                     <span className="text-[10px] font-black text-[#0B5CBE] uppercase w-full block">Quick Renewal Start Date:</span>
                     <button
@@ -991,15 +1096,19 @@ function UniversalBillingTerminalContent() {
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">{activeMode === 'pt' ? 'PT Expiry' : 'Calculated Expiry'}</label>
-                    <div className="w-full bg-blue-50 border border-blue-100 rounded-xl px-3 py-2 text-xs font-black text-[#0B5CBE] font-mono">
-                      {formatDate(calculatedExpiryDate)}
-                    </div>
+                    <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Expiry Date</label>
+                    {isEdit ? (
+                      <input type="date" value={editExpiry} onChange={(e) => setEditExpiry(e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 outline-none focus:border-[#0B5CBE]" />
+                    ) : (
+                      <div className="w-full bg-blue-50 border border-blue-100 rounded-xl px-3 py-2 text-xs font-black text-[#0B5CBE] font-mono">
+                        {formatDate(calculatedExpiryDate)}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
 
-              {activeMode !== 'pt' && (
+              {!isPtFlow && !isEdit && (
               <>
               {/* ── STEP 4: CARRY FORWARD / UPGRADE CREDIT ────────────────────── */}
               <div className="bg-amber-50/70 rounded-2xl p-5 border border-amber-200 space-y-3">
@@ -1049,7 +1158,7 @@ function UniversalBillingTerminalContent() {
               {/* ── STEP 5: DISCOUNT & AMOUNT PAYABLE ─────────────────────────── */}
               <div className="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs space-y-4">
                 <span className="text-[10px] font-black uppercase tracking-wider text-[#0B5CBE] block">
-                  STEP {activeMode === 'pt' ? '4' : '5'} — {activeMode === 'pt' ? 'PT PAYMENT SETTLEMENT' : 'DISCOUNT & PAYMENT SETTLEMENT'}
+                  STEP 4 — PAYMENT
                 </span>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1109,7 +1218,7 @@ function UniversalBillingTerminalContent() {
                 {/* AMOUNT PAID & REMAINING PENDING */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="text-xs font-bold text-slate-700 block mb-1">Amount Paid Today (₹)</label>
+                    <label className="text-xs font-bold text-slate-700 block mb-1">{isEdit ? 'Total Paid on this Bill (₹)' : 'Amount Paid Today (₹)'}</label>
                     <input
                       type="number"
                       value={amountPaidToday}
@@ -1143,7 +1252,7 @@ function UniversalBillingTerminalContent() {
                   <div className="flex items-center gap-2">
                     <TrendingUp size={18} className="text-[#0B5CBE]" />
                     <h3 className="font-extrabold text-sm text-slate-900">
-                      {activeMode === 'pt' ? 'PT BILL SUMMARY' : activeMode === 'renew' ? 'RENEWAL SUMMARY' : 'UPGRADE SUMMARY'}
+                      BILL SUMMARY
                     </h3>
                   </div>
                   <span className="text-[10px] font-mono font-bold bg-blue-50 text-[#0B5CBE] px-2 py-0.5 rounded border border-blue-100">
@@ -1159,7 +1268,7 @@ function UniversalBillingTerminalContent() {
                     <span className="font-extrabold text-slate-900">{selectedMember?.name || 'Not Selected'}</span>
                   </div>
 
-                  {activeMode !== 'pt' && (
+                  {!isPtFlow && !isEdit && (
                     <div className="flex justify-between">
                       <span>Current Package:</span>
                       <span className="font-bold text-slate-700">{currentMembershipSnapshot.package}</span>
@@ -1167,7 +1276,7 @@ function UniversalBillingTerminalContent() {
                   )}
 
                   <div className="flex justify-between text-[#0B5CBE] font-bold">
-                    <span>{activeMode === 'pt' ? 'PT Plan:' : 'New Package:'}</span>
+                    <span>Package:</span>
                     <span>{selectedPackage?.name}</span>
                   </div>
 
@@ -1177,12 +1286,12 @@ function UniversalBillingTerminalContent() {
                   </div>
 
                   <div className="flex justify-between">
-                    <span>{activeMode === 'pt' ? 'PT Expiry Date:' : 'New Expiry Date:'}</span>
-                    <span className="font-mono font-bold text-[#0B5CBE]">{formatDate(calculatedExpiryDate)}</span>
+                    <span>Expiry Date:</span>
+                    <span className="font-mono font-bold text-[#0B5CBE]">{formatDate(expiryDate)}</span>
                   </div>
 
                   <div className="pt-2 border-t border-slate-100 flex justify-between">
-                    <span>{activeMode === 'pt' ? 'PT Plan Amount:' : 'New Package Amount:'}</span>
+                    <span>Package Amount:</span>
                     <span className="font-mono font-bold text-slate-900">₹{packagePrice.toLocaleString('en-IN')}</span>
                   </div>
 
@@ -1215,7 +1324,7 @@ function UniversalBillingTerminalContent() {
                   </div>
 
                   <div className="flex justify-between text-emerald-700 font-bold bg-emerald-50/60 p-2 rounded-xl">
-                    <span>Paid Today</span>
+                    <span>{isEdit ? 'Paid' : 'Paid Today'}</span>
                     <span className="font-mono">₹{amountPaidToday.toLocaleString('en-IN')}</span>
                   </div>
 
@@ -1244,11 +1353,11 @@ function UniversalBillingTerminalContent() {
                   >
                     {submitting ? (
                       <>
-                        <RefreshCw size={16} className="animate-spin" /> {activeMode === 'pt' ? 'GENERATING PT BILL...' : activeMode === 'renew' ? 'GENERATING RENEWAL BILL...' : 'GENERATING UPGRADE BILL...'}
+                        <RefreshCw size={16} className="animate-spin" /> SAVING BILL...
                       </>
                     ) : (
                       <>
-                        <ShieldCheck size={18} /> {!billingLedgerReady ? 'LOADING BILLING HISTORY...' : activeMode === 'pt' ? 'GENERATE PT BILL' : activeMode === 'renew' ? 'GENERATE RENEWAL BILL' : 'GENERATE UPGRADE BILL'}
+                        <ShieldCheck size={18} /> {!billingLedgerReady ? 'LOADING BILLING HISTORY...' : 'SAVE BILL'}
                       </>
                     )}
                   </button>
@@ -1287,7 +1396,7 @@ function UniversalBillingTerminalContent() {
 
               <OfficialInvoiceReceipt
                 invoice={{
-                  invoiceNumber: fixedInvoiceNo,
+                  invoiceNumber: shownInvoiceNo,
                   invoiceDate: billDate,
                   plan: selectedPackage?.name,
                   originalAmount: packagePrice,
@@ -1298,7 +1407,7 @@ function UniversalBillingTerminalContent() {
                   pendingAmount: remainingPending,
                   paymentMethod: paymentMethod,
                   startDate: startDate,
-                  expiryDate: calculatedExpiryDate,
+                  expiryDate: expiryDate,
                   isUpgrade: activeMode === 'upgrade',
                   previousInvoiceNumber: currentMembershipSnapshot.previousInvoiceNo,
                   previousPaidAmount: currentMembershipSnapshot.alreadyPaid,
@@ -1320,7 +1429,7 @@ function UniversalBillingTerminalContent() {
                   }}
                   className={`px-5 py-2 ${BLUE_GRADIENT} ${BLUE_GRADIENT_HOVER} text-white rounded-xl font-bold text-xs shadow-md border-none cursor-pointer flex items-center gap-1.5`}
                 >
-                  <ShieldCheck size={15} /> Confirm &amp; Generate Bill
+                  <ShieldCheck size={15} /> Save Bill
                 </button>
               </div>
             </motion.div>

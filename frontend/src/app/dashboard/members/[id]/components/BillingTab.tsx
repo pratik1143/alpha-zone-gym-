@@ -770,7 +770,7 @@ export default function BillingTab({ member: initialMember }: { member: any }) {
           <button
             type="button"
             onClick={() => {
-              setSelectedInvoiceForEdit(openDropdown.invoice);
+              router.push(`/dashboard/billing/create?mode=edit&id=${member.id}&invoice=${encodeURIComponent(openDropdown.invoice.invoiceNumber || openDropdown.invoice.id)}`);
               setOpenDropdown(null);
             }}
             className="w-full px-4 py-2.5 hover:bg-indigo-50 hover:text-indigo-700 flex items-center gap-2.5 text-left border-none bg-transparent cursor-pointer text-slate-800 transition-colors font-extrabold"

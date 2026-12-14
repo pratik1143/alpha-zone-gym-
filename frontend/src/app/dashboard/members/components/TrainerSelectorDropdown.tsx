@@ -7,6 +7,7 @@ import { db } from '@/lib/firebase';
 import { collection, query, onSnapshot, doc, updateDoc, getDocs, where } from 'firebase/firestore';
 import toast from '@/lib/toast';
 import API from '@/services/api';
+import { useRouter } from 'next/navigation';
 import PtBillingModal from './PtBillingModal';
 import { resolveAvatarUrl, MALE_DEFAULT_AVATAR, FEMALE_DEFAULT_AVATAR } from '@/lib/avatar';
 
@@ -297,6 +298,15 @@ export default function TrainerSelectorDropdown({
     }
   };
 
+  const router = useRouter();
+  const openPtBill = (trainer: any) => {
+    const query = new URLSearchParams({
+      mode: 'pt', id: String(member.id || member.memberId),
+      trainer: String(trainer?.employeeId || trainer?.id || ''), trainerName: String(trainer?.name || '')
+    });
+    router.push(`/dashboard/billing/create?${query}`);
+  };
+
   // Trigger when a trainer is selected from dropdown
   const handleSelectTrainerOption = (trainer: any) => {
     setIsOpen(false);
@@ -309,8 +319,8 @@ export default function TrainerSelectorDropdown({
       // Existing active PT billing: assign its trainer without creating another bill.
       void handleKeepBillingReassign(trainer);
     } else {
-      // First-time trainer assignment -> Open PT Billing Modal
-      setShowPtBillingModal(true);
+      // First-time trainer assignment -> the bill page, with this trainer filled in
+      openPtBill(trainer);
     }
   };
 
@@ -480,7 +490,7 @@ export default function TrainerSelectorDropdown({
                 type="button"
                 onClick={() => {
                   setShowReassignConfirmModal(false);
-                  setShowPtBillingModal(true);
+                  openPtBill(pendingTrainer);
                 }}
                 className="w-full py-3 bg-amber-500 hover:bg-amber-600 text-slate-950 rounded-xl text-xs font-black transition-all border-none cursor-pointer shadow-md"
               >

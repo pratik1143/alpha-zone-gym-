@@ -1047,7 +1047,7 @@ export default function MembersPage() {
         selectedMemberId={null}
         onSelectMember={(m) => router.push(`/dashboard/members/${encodeURIComponent(m.id)}`)}
         onEdit={(m) => setEditingMember(m)}
-        onRenew={(m) => setRenewWizardMember(m)}
+        onRenew={(m) => router.push(`/dashboard/billing/create?mode=renew&id=${encodeURIComponent(m.id)}`)}
         onFreeze={async (m) => {
           try {
             await toggleFreeze(m.id);
@@ -1067,7 +1067,7 @@ export default function MembersPage() {
         isOpen={showRenewalCenter}
         onClose={() => setShowRenewalCenter(false)}
         onOpenRenewWizard={(m) => {
-          setRenewWizardMember(m);
+          router.push(`/dashboard/billing/create?mode=renew&id=${encodeURIComponent(m.id)}`);
           setShowRenewalCenter(false);
         }}
       />

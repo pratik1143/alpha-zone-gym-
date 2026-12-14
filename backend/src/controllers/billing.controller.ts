@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { db } from '../firebase';
+import { admin, db, getFirestoreDb } from '../firebase';
 import { triggerPaymentEmail } from '../services/automation.service';
 import { resolveStaleRenewalFollowups } from '../services/followupAutomation.service';
 
@@ -11,6 +11,34 @@ export const getInvoices = async (req: Request, res: Response) => {
       limit: limit ? Number(limit) : undefined
     });
     res.json(list);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+/** Saves a bill made on the billing page, and the member changes that go with it, together. */
+export const recordBill = async (req: Request, res: Response) => {
+  try {
+    if ((req as any).user?.role === 'member') return res.status(403).json({ error: 'Not allowed' });
+    const { payment, memberUpdates, ptRecord } = req.body || {};
+    const id = String(payment?.id || '');
+    const memberId = String(payment?.memberId || '');
+    const firestore = getFirestoreDb();
+    if (!/^[A-Za-z0-9_-]{6,}$/.test(id) || !memberId || memberId.includes('/')) return res.status(400).json({ error: 'Bill and member are required' });
+    if (!firestore || !admin) return res.status(503).json({ error: 'Database is not available' });
+    const memberRef = firestore.collection('members').doc(memberId);
+    if (!(await memberRef.get()).exists) return res.status(404).json({ error: 'Member not found' });
+
+    const batch = firestore.batch();
+    batch.set(firestore.collection('payments').doc(id), payment);
+    batch.set(memberRef, {
+      ...(memberUpdates || {}),
+      lastBilledAt: new Date().toISOString(),
+      ...(ptRecord ? { ptHistory: admin.firestore.FieldValue.arrayUnion(ptRecord) } : {}),
+    }, { merge: true });
+    await batch.commit();
+    db.invalidateMembersCache();
+    res.status(201).json({ success: true, id });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -53,12 +81,10 @@ export const createInvoice = async (req: Request, res: Response) => {
     }
 
     const members = await db.getMembers();
-    const m = members.find(item => 
-      item.id === memberId || 
-      item.memberId === memberId || 
-      (memberPhone && item.phone === memberPhone) ||
-      (memberName && item.name?.toLowerCase().trim() === memberName.toLowerCase().trim())
-    );
+    // By ID; the phone number only when no ID was sent. Never by name.
+    const m = memberId
+      ? (members.find(item => item.id === memberId) || members.find(item => item.memberId === memberId))
+      : members.find(item => memberPhone && item.phone === memberPhone);
 
     const todayYMD = new Date().toISOString().split('T')[0];
     const txType = req.body.transactionType || (req.body.billingType === 'PT' || req.body.invoiceType === 'PT' ? 'pt_payment' : (req.body.type === 'POS' ? 'other_payment' : 'membership_payment'));

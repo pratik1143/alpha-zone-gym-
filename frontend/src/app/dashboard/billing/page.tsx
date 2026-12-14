@@ -688,7 +688,7 @@ export default function BillingPage() {
                               <Eye size={12} /> View
                             </button>
                             <button
-                              onClick={() => setEditTarget(p)}
+                              onClick={() => router.push(`/dashboard/billing/create?mode=edit&invoice=${encodeURIComponent(String(p.id || p.invoiceNumber || p.invoice))}`)}
                               className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-[#0B5CBE] border border-blue-200 rounded-lg font-bold text-[11px] cursor-pointer transition-colors flex items-center gap-1"
                               title="Edit Bill Date & Time"
                             >
@@ -771,7 +771,7 @@ export default function BillingPage() {
                           View
                         </button>
                         <button
-                          onClick={() => setEditTarget(p)}
+                          onClick={() => router.push(`/dashboard/billing/create?mode=edit&invoice=${encodeURIComponent(String(p.id || p.invoiceNumber || p.invoice))}`)}
                           className="px-3 py-1 bg-blue-50 text-[#0B5CBE] border border-blue-200 rounded-lg font-bold text-xs cursor-pointer"
                         >
                           Edit
