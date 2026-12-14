@@ -512,6 +512,16 @@ class Bridge:
         if collection not in ('members', 'employees'):
             collection = 'employees' if data.get('isEmployee') or data.get('targetType') == 'EMPLOYEE' else 'members'
         try:
+            if command == 'reboot':
+                self.run('REBOOT', 20)
+                return push('success', 'The machine is restarting. It reconnects in about a minute.')
+            if command == 'read_users':
+                if not self.online():
+                    raise RuntimeError('Device is offline: it has not contacted the cloud server.')
+                with self.lock:
+                    self.asked_for_users = False
+                self.request_users()
+                return push('success', 'The machine is sending its user list again.')
             if not pin:
                 raise RuntimeError('Biometric ID must be 1..65535.')
             target = self.db.collection(collection).document(member_id) if member_id else None
@@ -549,7 +559,12 @@ class Bridge:
                 if pin in self.state.blocked:
                     raise RuntimeError('This ID is blocked; unblock it instead of syncing.')
                 self.put_user(pin, name)
-                push('success', f'{name} sent to the device.')
+                saved = self.state.templates.get(pin, {})
+                for fid, item in saved.items():  # Fingers kept on the server go back too.
+                    self.run(f"DATA UPDATE FINGERTMP PIN={pin}\tFID={fid}\tSize={item['size']}"
+                             f"\tValid={item['valid']}\tTMP={item['tmp']}")
+                self.publish_users([pin])
+                push('success', f'{name} sent to the machine' + (' with fingerprint.' if saved else '. No saved fingerprint: enroll one.'))
             else:
                 push('failed', f'Unsupported command: {command}')
         except Exception as error:

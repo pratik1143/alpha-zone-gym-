@@ -1,14 +1,23 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+/* eslint-disable @next/next/no-img-element */
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { ClipboardList, Fingerprint, Home, LayoutGrid, LogOut, UserCog, Users, X } from 'lucide-react';
 import API from '@/services/api';
 import toast from '@/lib/toast';
 import { useAuthStore, useGymStore } from '@/store';
+import { watchGate } from '@/services/watchGate';
 import AddMemberModal from '../dashboard/members/components/AddMemberModal';
 import LivePunchPopup from '../dashboard/components/LivePunchPopup';
+import HomeView, { type Visit } from './HomeView';
+import PeopleView from './PeopleView';
+import AttendanceView from './AttendanceView';
+import MachineView from './MachineView';
+import { dayOf, pinOf, timeOf, type MachineUser, type Person } from './data';
+import { CARD, INPUT, PRIMARY } from './ui';
 
-/** One simple screen for the reception: gate, members and staff. */
+/** The reception screen: gate, members, staff, attendance and the machine. */
 export default function DeskPage() {
   const { user, isAuthenticated } = useAuthStore();
   const [mounted, setMounted] = useState(false);
@@ -20,8 +29,7 @@ export default function DeskPage() {
   return isAuthenticated && user ? <Desk /> : <SignIn />;
 }
 
-const INPUT = 'w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-base';
-const BUTTON = 'rounded-xl px-4 py-2.5 text-sm font-bold cursor-pointer disabled:opacity-50 disabled:cursor-wait';
+const LOGO = <img src="/gym_logo.png" alt="Alpha Zone Gym" className="h-full w-full scale-110 object-cover" />;
 
 function SignIn() {
   const { login, isLoading } = useAuthStore();
@@ -38,12 +46,14 @@ function SignIn() {
   };
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-slate-100 p-4">
-      <form onSubmit={submit} className="w-full max-w-sm space-y-3 rounded-3xl bg-white p-6 shadow-lg">
-        <h1 className="text-2xl font-black text-slate-900">Alpha Zone Front Desk</h1>
+    <main className="flex min-h-screen items-center justify-center bg-gradient-to-b from-blue-50 via-white to-white p-4">
+      <form onSubmit={submit} className={`${CARD} w-full max-w-sm space-y-3 p-7`}>
+        <div className="mx-auto h-24 w-24 overflow-hidden rounded-3xl bg-black">{LOGO}</div>
+        <h1 className="text-center text-2xl font-black text-slate-900">Alpha Zone Gym</h1>
+        <p className="pb-2 text-center text-sm font-semibold text-slate-500">Front Desk sign in</p>
         <input className={INPUT} type="email" required autoComplete="username" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
         <input className={INPUT} type="password" required autoComplete="current-password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} />
-        <button type="submit" disabled={isLoading} className={`${BUTTON} w-full bg-blue-600 text-white`}>
+        <button type="submit" disabled={isLoading} className={`${PRIMARY} w-full py-3`}>
           {isLoading ? 'Signing in…' : 'Sign in'}
         </button>
       </form>
@@ -51,16 +61,31 @@ function SignIn() {
   );
 }
 
+type Tab = 'home' | 'members' | 'staff' | 'attendance' | 'machine';
+
+const TABS: { id: Tab; label: string; icon: typeof Home }[] = [
+  { id: 'home', label: 'Home', icon: Home },
+  { id: 'members', label: 'Members', icon: Users },
+  { id: 'staff', label: 'Staff', icon: UserCog },
+  { id: 'attendance', label: 'Attendance', icon: ClipboardList },
+  { id: 'machine', label: 'Machine', icon: Fingerprint },
+];
+
 function Desk() {
   const { logout } = useAuthStore();
   const { members, fetchMembers, toggleFreeze } = useGymStore();
-  const [tab, setTab] = useState<'members' | 'staff'>('members');
-  const [search, setSearch] = useState('');
-  const [staff, setStaff] = useState<any[]>([]);
+  const [tab, setTab] = useState<Tab>('home');
+  const [filter, setFilter] = useState('all');
+  const [history, setHistory] = useState({ search: '', days: 0 });
+  const [staff, setStaff] = useState<Person[]>([]);
+  const [machine, setMachine] = useState<Map<string, MachineUser>>(new Map());
+  const [visits, setVisits] = useState<Visit[]>([]);
   const [online, setOnline] = useState<boolean | null>(null);
+  const [lastSeen, setLastSeen] = useState('');
   const [opening, setOpening] = useState(false);
   const [enrolling, setEnrolling] = useState('');
   const [addOpen, setAddOpen] = useState(false);
+  const [staffForm, setStaffForm] = useState(false);
   const [newStaff, setNewStaff] = useState({ name: '', phone: '', role: 'Trainer' });
   const [savingStaff, setSavingStaff] = useState(false);
 
@@ -73,21 +98,63 @@ function Desk() {
     }
   }, []);
 
+  const loadMachine = useCallback(async () => {
+    try {
+      const { data } = await API.get('/devices/testing/device-users', { timeout: 30000 });
+      if (Array.isArray(data)) setMachine(new Map(data.map((u: MachineUser) => [String(u.userId), u])));
+    } catch {
+      // Fingerprint badges fall back to the CRM records.
+    }
+  }, []);
+
+  const loadVisits = useCallback(async () => {
+    try {
+      const today = dayOf(Date.now());
+      const { data } = await API.get('/attendance/records', { params: { from: today, to: today }, timeout: 30000 });
+      if (Array.isArray(data)) setVisits(data);
+    } catch {
+      // The next scan or refresh tries again.
+    }
+  }, []);
+
   useEffect(() => {
     fetchMembers(true);
     loadStaff();
+    loadMachine();
     const check = async () => {
       try {
-        const { data } = await API.get('/gate/status', { timeout: 30000 });
-        setOnline(data?.connected === true);
+        const [status, health] = await Promise.all([API.get('/gate/status', { timeout: 30000 }), API.get('/system/health', { timeout: 30000 })]);
+        setOnline(status.data?.connected === true);
+        setLastSeen(health.data?.lastHeartbeat ? timeOf(health.data.lastHeartbeat) : '');
       } catch {
         setOnline(null);
       }
     };
     check();
     const timer = setInterval(check, 20000);
-    return () => clearInterval(timer);
-  }, [fetchMembers, loadStaff]);
+    const stop = watchGate(loadVisits);
+    return () => {
+      clearInterval(timer);
+      stop();
+    };
+  }, [fetchMembers, loadStaff, loadMachine, loadVisits]);
+
+  // Finds the member or staff member behind a gate record.
+  const findPerson = useMemo(() => {
+    const index = new Map<string, Person>();
+    for (const person of [...members, ...staff]) {
+      index.set(String(person.id), person);
+      if (pinOf(person)) index.set(`pin:${pinOf(person)}`, person);
+    }
+    return (visit: Visit) => index.get(String(visit.memberId)) || index.get(`pin:${visit.biometricId}`);
+  }, [members, staff]);
+
+  const refresh = () => {
+    fetchMembers(true);
+    loadStaff();
+    loadMachine();
+    loadVisits();
+  };
 
   const openGate = async () => {
     setOpening(true);
@@ -102,7 +169,8 @@ function Desk() {
     }
   };
 
-  const enroll = async (person: any, isEmployee: boolean) => {
+  const enroll = async (person: Person) => {
+    const isEmployee = tab === 'staff';
     const id = `enroll-${person.id}`;
     setEnrolling(person.id);
     toast.loading(`Ask ${person.name} to scan the same finger 3 times on the machine…`, { id });
@@ -112,8 +180,7 @@ function Desk() {
       const { data } = await API.post('/devices/biometric/enroll-fingerprint', body, { timeout: 330000 });
       if (!data?.success) throw new Error(data?.error);
       toast.success(`Fingerprint enrolled for ${person.name}.`, { id });
-      if (isEmployee) await loadStaff();
-      else await fetchMembers(true);
+      refresh();
     } catch (error: any) {
       toast.error(error?.response?.data?.error || error?.message || 'Enrollment failed. Try again.', { id });
     } finally {
@@ -121,10 +188,11 @@ function Desk() {
     }
   };
 
-  const freeze = async (member: any) => {
+  const freeze = async (member: Person) => {
     try {
       await toggleFreeze(member.id);
       toast.success(member.status === 'frozen' ? `${member.name} can enter again.` : `${member.name} is frozen.`);
+      setTimeout(loadMachine, 8000);
     } catch {
       toast.error('Could not change the freeze. Try again.');
     }
@@ -135,8 +203,9 @@ function Desk() {
     setSavingStaff(true);
     try {
       await API.post('/employees', { ...newStaff, type: newStaff.role.toLowerCase(), biometricId: 'auto' }, { timeout: 30000 });
-      toast.success(`${newStaff.name} added. Now press Enroll finger.`);
+      toast.success(`${newStaff.name} added. Now press Enroll.`);
       setNewStaff({ name: '', phone: '', role: 'Trainer' });
+      setStaffForm(false);
       await loadStaff();
     } catch (error: any) {
       toast.error(error?.response?.data?.error || 'Could not add this staff member.');
@@ -145,96 +214,95 @@ function Desk() {
     }
   };
 
-  const query = search.trim().toLowerCase();
-  const matches = (p: any) => !query
-    || `${p.name || ''} ${p.phone || ''} ${p.memberId || ''} ${p.biometricId || ''}`.toLowerCase().includes(query);
-  const people = (tab === 'members' ? members : staff).filter(matches);
-  const shown = people.slice(0, 40);
+  const show = (next: Tab, nextFilter?: string) => {
+    setTab(next);
+    setFilter(nextFilter || 'all');
+    setHistory({ search: '', days: 0 });
+    window.scrollTo({ top: 0 });
+  };
+
+  const openHistory = (person: Person) => {
+    setHistory({ search: pinOf(person) || person.name, days: 30 });
+    setTab('attendance');
+    window.scrollTo({ top: 0 });
+  };
+
+  const present = new Set<string>(visits.map((v) => String(v.memberId)));
 
   return (
-    <main className="min-h-screen bg-slate-100 text-slate-900">
-      <div className="mx-auto max-w-3xl space-y-4 p-4 pb-24">
-        <header className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-2xl font-black">Front Desk</h1>
-          <div className="flex items-center gap-3 text-sm font-bold">
-            <span className={online ? 'text-emerald-600' : 'text-amber-600'}>
-              ● Machine {online === null ? 'checking…' : online ? 'connected' : 'offline'}
-            </span>
-            <Link href="/dashboard/overview" className="text-blue-700">Full CRM</Link>
-            <button type="button" onClick={() => logout()} className="cursor-pointer text-slate-500">Sign out</button>
+    <div className="min-h-screen bg-gradient-to-b from-blue-50/70 via-white to-white text-slate-900">
+      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur">
+        <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
+          <div className="h-12 w-12 shrink-0 overflow-hidden rounded-2xl bg-black shadow-md">{LOGO}</div>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-lg font-black leading-tight tracking-tight">ALPHA ZONE <span className="text-blue-600">GYM</span></div>
+            <div className="text-[11px] font-bold uppercase tracking-[.18em] text-slate-400">Front Desk</div>
           </div>
-        </header>
-
-        <button type="button" onClick={openGate} disabled={opening} className="w-full cursor-pointer rounded-3xl bg-emerald-600 py-8 text-3xl font-black text-white shadow-lg disabled:opacity-60">
-          {opening ? 'Opening…' : '🔓 OPEN GATE'}
-        </button>
-
-        <div className="grid grid-cols-2 gap-2">
-          {(['members', 'staff'] as const).map((name) => (
-            <button type="button" key={name} onClick={() => { setTab(name); setSearch(''); }} className={`${BUTTON} text-base ${tab === name ? 'bg-slate-900 text-white' : 'bg-white'}`}>
-              {name === 'members' ? `Members (${members.length})` : `Staff (${staff.length})`}
+          <button type="button" onClick={() => show('machine')} className={`flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold ${online ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-amber-200 bg-amber-50 text-amber-700'}`}>
+            <span className={`h-2 w-2 rounded-full ${online ? 'animate-pulse bg-emerald-500' : 'bg-amber-500'}`} />
+            <span className="hidden sm:inline">Machine </span>{online === null ? 'checking…' : online ? 'online' : 'offline'}
+          </button>
+          <Link href="/dashboard/overview" title="Full CRM" className="rounded-xl border border-slate-200 p-2.5 text-slate-500 hover:text-blue-600"><LayoutGrid className="h-4 w-4" /></Link>
+          <button type="button" onClick={() => logout()} title="Sign out" className="cursor-pointer rounded-xl border border-slate-200 p-2.5 text-slate-500 hover:text-rose-600"><LogOut className="h-4 w-4" /></button>
+        </div>
+        <nav className="mx-auto hidden max-w-5xl gap-1 px-4 pb-2 md:flex">
+          {TABS.map(({ id, label, icon: Icon }) => (
+            <button type="button" key={id} onClick={() => show(id)} className={`flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition ${tab === id ? 'bg-blue-600 text-white shadow-sm shadow-blue-200' : 'text-slate-500 hover:bg-blue-50 hover:text-blue-700'}`}>
+              <Icon className="h-4 w-4" />{label}
             </button>
           ))}
-        </div>
+        </nav>
+      </header>
 
-        <input className={INPUT} placeholder="Search name, phone or ID" value={search} onChange={(e) => setSearch(e.target.value)} />
+      <main className="mx-auto max-w-5xl p-4 pb-28 md:pb-10">
+        {tab === 'home' ? <HomeView visits={visits} members={members} findPerson={findPerson} opening={opening} onOpenGate={openGate} onShow={show} /> : null}
+        {tab === 'members' || tab === 'staff' ? (
+          <PeopleView
+            key={tab}
+            kind={tab}
+            people={tab === 'members' ? members : staff}
+            machine={machine}
+            present={present}
+            filter={filter}
+            onFilter={setFilter}
+            enrolling={enrolling}
+            onEnroll={enroll}
+            onFreeze={freeze}
+            onAdd={() => (tab === 'members' ? setAddOpen(true) : setStaffForm(true))}
+            onHistory={openHistory}
+            onChanged={refresh}
+          />
+        ) : null}
+        {tab === 'attendance' ? <AttendanceView key={history.search} findPerson={findPerson} initialSearch={history.search} initialDays={history.days} /> : null}
+        {tab === 'machine' ? <MachineView online={online} lastSeen={lastSeen} machine={machine} members={members} staff={staff} opening={opening} onOpenGate={openGate} onChanged={refresh} /> : null}
+      </main>
 
-        {tab === 'members' ? (
-          <button type="button" onClick={() => setAddOpen(true)} className={`${BUTTON} w-full bg-blue-600 text-white`}>+ New member</button>
-        ) : (
-          <form onSubmit={addStaff} className="grid gap-2 sm:grid-cols-4">
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-slate-200 bg-white md:hidden">
+        {TABS.map(({ id, label, icon: Icon }) => (
+          <button type="button" key={id} onClick={() => show(id)} className={`flex cursor-pointer flex-col items-center gap-1 py-2.5 text-[10px] font-bold ${tab === id ? 'text-blue-600' : 'text-slate-400'}`}>
+            <Icon className="h-5 w-5" />{label}
+          </button>
+        ))}
+      </nav>
+
+      {staffForm ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+          <form onSubmit={addStaff} className={`${CARD} w-full max-w-sm space-y-3 p-6`}>
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-black">Add staff</h2>
+              <button type="button" onClick={() => setStaffForm(false)} aria-label="Close" className="cursor-pointer text-slate-400"><X className="h-5 w-5" /></button>
+            </div>
             <input className={INPUT} required placeholder="Staff name" value={newStaff.name} onChange={(e) => setNewStaff({ ...newStaff, name: e.target.value })} />
             <input className={INPUT} required inputMode="tel" placeholder="Phone" value={newStaff.phone} onChange={(e) => setNewStaff({ ...newStaff, phone: e.target.value })} />
             <select className={INPUT} value={newStaff.role} onChange={(e) => setNewStaff({ ...newStaff, role: e.target.value })}>
               {['Trainer', 'Receptionist', 'Manager', 'Cleaner'].map((role) => <option key={role}>{role}</option>)}
             </select>
-            <button type="submit" disabled={savingStaff} className={`${BUTTON} bg-blue-600 text-white`}>+ Add staff</button>
+            <button type="submit" disabled={savingStaff} className={`${PRIMARY} w-full py-3`}>{savingStaff ? 'Saving…' : 'Add staff'}</button>
           </form>
-        )}
-
-        <ul className="space-y-2">
-          {shown.map((person: any) => (
-            <li key={person.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-4 shadow-sm">
-              <div>
-                <div className="font-black">{person.name}</div>
-                <div className="text-sm text-slate-500">
-                  {[person.phone, tab === 'members' ? person.plan : person.role, person.biometricId ? `ID ${person.biometricId}` : ''].filter(Boolean).join(' · ')}
-                </div>
-                {tab === 'members' ? (
-                  (() => {
-                    // The saved status is not updated when a membership runs out.
-                    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-                    const ended = Boolean(person.expiryDate) && String(person.expiryDate).slice(0, 10) < today;
-                    const status = ended && person.status !== 'frozen' ? 'expired' : person.status;
-                    return (
-                      <div className={`text-sm font-bold ${status === 'frozen' || status === 'expired' ? 'text-red-600' : 'text-emerald-600'}`}>
-                        {[status, person.expiryDate ? `till ${person.expiryDate}` : ''].filter(Boolean).join(' · ')}
-                      </div>
-                    );
-                  })()
-                ) : null}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" disabled={Boolean(enrolling)} onClick={() => enroll(person, tab === 'staff')} className={`${BUTTON} bg-blue-50 text-blue-700`}>
-                  {enrolling === person.id ? 'Scanning…' : person.fingerprintEnrolled ? 'Enroll again' : 'Enroll finger'}
-                </button>
-                {tab === 'members' ? (
-                  <>
-                    <button type="button" onClick={() => freeze(person)} className={`${BUTTON} bg-amber-50 text-amber-700`}>
-                      {person.status === 'frozen' ? 'Unfreeze' : 'Freeze'}
-                    </button>
-                    <Link href={`/dashboard/members/${person.id}`} className={`${BUTTON} bg-slate-100 text-slate-700`}>Renew / Bill</Link>
-                  </>
-                ) : null}
-              </div>
-            </li>
-          ))}
-        </ul>
-        {people.length > shown.length ? <p className="text-center text-sm text-slate-500">Showing {shown.length} of {people.length}. Search to find others.</p> : null}
-        {people.length === 0 ? <p className="text-center text-sm text-slate-500">Nothing to show.</p> : null}
-      </div>
-      <AddMemberModal isOpen={addOpen} onClose={() => setAddOpen(false)} />
+        </div>
+      ) : null}
+      <AddMemberModal isOpen={addOpen} onClose={() => { setAddOpen(false); fetchMembers(true); }} />
       <LivePunchPopup />
-    </main>
+    </div>
   );
 }

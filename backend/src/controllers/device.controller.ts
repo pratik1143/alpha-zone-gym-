@@ -669,6 +669,25 @@ export const getEnrollmentCommandStatus = async (req: Request, res: Response) =>
   }
 };
 
+/** Commands for the terminal itself, run by the cloud gate server. */
+export const queueMachineCommand = async (req: Request, res: Response) => {
+  try {
+    const command = String(req.body.command || '');
+    if (!['reboot', 'read_users'].includes(command)) return res.status(400).json({ error: 'Unknown machine command' });
+    if (!isFirebaseInitialized || !admin) return res.status(503).json({ error: 'Firebase not initialized' });
+    const docId = `${command}_${Date.now()}`;
+    await admin.firestore().collection('biometric_enrollment').doc(docId).set({
+      docId, command, status: 'pending', message: 'Queued...',
+      requestedBy: (req as any).user?.email || (req as any).user?.uid || '',
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      updatedAt: admin.firestore.FieldValue.serverTimestamp()
+    });
+    res.json({ success: true, enrollmentDocId: docId });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
 /**
  * Sync member info to device user slot.
  */

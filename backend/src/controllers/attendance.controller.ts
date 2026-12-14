@@ -98,6 +98,17 @@ export const getAttendanceRecords = async (req: Request, res: Response) => {
     };
 
     const memberId = String(req.query.memberId || '').trim();
+    const day = /^\d{4}-\d{2}-\d{2}$/;
+    const from = String(req.query.from || '');
+    const to = String(req.query.to || '');
+    if (!memberId && day.test(from) && day.test(to)) {
+      const start = new Date(`${from}T00:00:00+05:30`).toISOString();
+      const end = new Date(`${to}T23:59:59.999+05:30`).toISOString();
+      const between = async (collection: string) => read(await firestore.collection(collection)
+        .where('checkIn', '>=', start).where('checkIn', '<=', end).orderBy('checkIn', 'desc').limit(3000).get());
+      const [scans, logs] = await Promise.all([between('attendance'), between('attendance_logs')]);
+      return res.json(merge(scans, logs).sort((a: any, b: any) => String(b.checkIn).localeCompare(String(a.checkIn))));
+    }
     if (!memberId) {
       const [scans, manual] = await Promise.all([
         firestore.collection('attendance').orderBy('checkIn', 'desc').limit(500).get(),
