@@ -368,6 +368,7 @@ export const checkoutLog = async (req: Request, res: Response) => {
 };
 
 let lastGateUnlockTime = 0;
+let knownGateDevice = '';
 const LOCAL_GATE_UNLOCK_URL = process.env.LOCAL_GATE_UNLOCK_URL || 'http://127.0.0.1:8765/unlock';
 
 export function getLocalIpAddress(): string {
@@ -476,12 +477,13 @@ export const triggerGateUnlock = async (req: Request, res: Response) => {
 
   const deviceRef = firestore.collection('devices').doc(deviceId);
   try {
-    const deviceSnap = await deviceRef.get();
-    if (!deviceSnap.exists) {
+    // Looked up once only: every database round trip delays the door.
+    if (knownGateDevice !== deviceId && !(await deviceRef.get()).exists) {
       console.error('[GATE ERROR] Existing device record ' + deviceId + ' is missing.');
       return res.status(503).json({ success: false, status: 'DEVICE_SERVICE_UNAVAILABLE', message: 'The EasyBio device is not registered with the local device service.' });
     }
 
+    knownGateDevice = deviceId;
     console.log('[GATE] Connected to local device service.');
     console.log('[GATE] Sending relay/door unlock command...');
     lastGateUnlockTime = now;

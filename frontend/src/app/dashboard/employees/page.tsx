@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { db } from '@/lib/firebase';
 import { collection, onSnapshot, query, orderBy, doc, addDoc, updateDoc, deleteDoc, where, getDocs } from 'firebase/firestore';
+import { watchGate } from '@/services/watchGate';
 import { formatDate } from '@/lib/utils';
 import { resolveAvatarUrl, normalizeStatus, MALE_DEFAULT_AVATAR, FEMALE_DEFAULT_AVATAR, AccountStatus } from '@/lib/avatar';
 import API from '@/services/api';
@@ -127,21 +128,40 @@ export default function EmployeesPage() {
       setLoading(false);
     });
 
-    const qAtt = query(collection(db, 'employeeAttendance'), orderBy('timestamp', 'desc'));
-    const unsubAtt = onSnapshot(qAtt, (snap) => {
-      setAttendance(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-    }, (err) => {
-      console.error(err);
+    // Gate records come from the server, so scans show without database permissions.
+    const stopAttendance = watchGate(async () => {
+      try {
+        const { data } = await API.get('/attendance/records', { timeout: 30000 });
+        if (Array.isArray(data)) setAttendance(data);
+      } catch (err) {
+        console.warn('Staff attendance refresh notice:', err);
+      }
     });
 
     return () => {
       unsubEmp();
-      unsubAtt();
+      stopAttendance();
     };
   }, []);
 
   const rawEmployeesList = employees && employees.length > 0 ? employees : BASELINE_REAL_TRAINERS;
-  const activeEmployeesList = deduplicateAllEmployees(rawEmployeesList);
+  // Today's status comes from the gate records, not from fields saved on the staff record.
+  const historyOf = (emp: any) => attendance.filter((a: any) =>
+    a.memberId === emp.id || a.employeeId === emp.id ||
+    (a.biometricId && emp.biometricId && String(a.biometricId) === String(emp.biometricId)));
+  const dayOf = (value: any) => new Date(value).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const todayKey = dayOf(Date.now());
+  const activeEmployeesList = deduplicateAllEmployees(rawEmployeesList).map((emp: any) => {
+    const history = historyOf(emp).filter((a: any) => a.checkIn)
+      .sort((a: any, b: any) => String(b.checkIn).localeCompare(String(a.checkIn)));
+    const today = history.find((a: any) => dayOf(a.checkIn) === todayKey);
+    return {
+      ...emp,
+      todayStatus: today ? 'Present' : 'Absent',
+      currentStatus: today && !today.checkOut ? 'Inside' : 'Outside',
+      lastPunch: history[0] ? history[0].checkOut || history[0].checkIn : null
+    };
+  });
 
   // Stats
   const totalEmployees = activeEmployeesList.length;
@@ -422,7 +442,7 @@ export default function EmployeesPage() {
 
                     {/* 7. Last Punch */}
                     <td className="px-5 py-3.5 text-slate-500 font-semibold font-mono text-[11px]">
-                      {emp.lastPunch ? new Date(emp.lastPunch).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : 'Never'}
+                      {emp.lastPunch ? new Date(emp.lastPunch).toLocaleString('en-IN', { ...(dayOf(emp.lastPunch) === todayKey ? {} : { day: '2-digit', month: 'short' }), hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : 'Never'}
                     </td>
 
                     {/* 8. Single Actions Button (Members Page Style) */}
@@ -657,7 +677,7 @@ export default function EmployeesPage() {
         {activeProfile && (
           <EmployeeProfileDrawer 
             employee={activeProfile} 
-            attendance={attendance.filter(a => a.employeeId === activeProfile.id)}
+            attendance={historyOf(activeProfile)}
             onClose={() => setActiveProfile(null)} 
             onWhatsApp={(emp) => {
               setWhatsAppModalEmployee(emp);
@@ -1664,7 +1684,7 @@ function EmployeeProfileDrawer({ employee, attendance, onClose, onWhatsApp }: { 
                 return (
                   <div key={idx} className="border border-slate-100 rounded-xl p-3 bg-slate-50/50 flex justify-between items-center">
                     <div>
-                      <div className="text-[10px] font-black text-slate-800">{new Date(log.timestamp).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}</div>
+                      <div className="text-[10px] font-black text-slate-800">{new Date(log.checkIn || log.timestamp).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}</div>
                       <div className="text-[9px] text-slate-400 mt-0.5">Device: {log.deviceName || 'Front Gate'}</div>
                     </div>
                     <div className="text-right text-[10px] font-bold">

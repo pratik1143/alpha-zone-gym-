@@ -23,6 +23,7 @@ from urllib.parse import parse_qs, urlsplit
 
 BASE_DIR = Path(__file__).resolve().parent
 MAX_BODY = 10 * 1024 * 1024
+LONG_POLL = 5  # Seconds; short, so a terminal waiting here does not delay its scans for long.
 ATTENDANCE_MAX_AGE = timedelta(days=7)  # Scans held by the terminal during an internet cut.
 
 
@@ -123,6 +124,8 @@ class Bridge:
         self.lock = threading.Lock()
         self.template_arrived = threading.Condition()
         self.queued, self.sent = [], {}
+        # The terminal's "any command?" request is held open so a command leaves at once.
+        self.work, self.poll = threading.Condition(self.lock), 0
         self.next_number = int(time.time())
         self.last_seen = 0.0
         self.device_ip = self.serial = ''
@@ -161,7 +164,9 @@ class Bridge:
         with self.lock:
             self.next_number += 1
             command = Command(self.next_number, text, timeout)
-            self.queued.append(command)
+            # A person is standing at the door: it goes ahead of any backlog.
+            self.queued.insert(0 if text == 'AC_UNLOCK' else len(self.queued), command)
+            self.work.notify_all()
         name = text.split()[0] if not text.startswith('DATA') else ' '.join(text.split()[:3])
         if not command.done.wait(timeout):
             with self.lock:
@@ -172,8 +177,14 @@ class Bridge:
         if command.code is None or command.code < 0:
             raise RuntimeError(f'Device rejected {name} (code {command.code}).')
 
-    def take_commands(self):
-        with self.lock:
+    def take_commands(self, hold=0):
+        with self.work:
+            self.poll += 1
+            mine = self.poll
+            self.work.notify_all()  # An older waiting request is abandoned.
+            self.work.wait_for(lambda: self.queued or self.poll != mine, hold)
+            if self.poll != mine:
+                return 'OK'  # Never give commands to a connection the terminal left.
             now = time.monotonic()
             ready = [c for c in self.queued if c.expires > now]
             self.queued = []
@@ -392,7 +403,9 @@ class Bridge:
 
     def record_punch(self, pin, local):
         collection, doc_id, data = self.find_record(pin)
-        name = data.get('name', 'Gym Member') if data else f'Unmapped Biometric User #{pin}'
+        # For an unlinked ID, the name typed into the machine helps staff map it.
+        held = str((self.state.users.get(pin) or {}).get('name') or '').strip()
+        name = data.get('name', 'Gym Member') if data else (f'{held} (machine ID {pin})' if held else f'Unmapped Biometric User #{pin}')
         member_id = doc_id or f'unmapped_{pin}'
         status, reason = 'granted', ''
         if not data:
@@ -474,8 +487,10 @@ class Bridge:
             expires = data.get('unlockExpiresAt')
             if expires and datetime.fromisoformat(str(expires).replace('Z', '+00:00')) <= datetime.now(timezone.utc):
                 return finish('failed', unlockError='Unlock request expired before the device processed it.')
-            ref.set({'unlockPending': False, 'unlockStatus': 'processing', 'unlockError': None}, merge=True)
-            self.open_gate()
+            self.open_gate()  # Nothing is written first: every write delays the door.
+            if data.get('unlockRequestedAt'):
+                asked = datetime.fromisoformat(str(data['unlockRequestedAt']).replace('Z', '+00:00'))
+                self.log(f'Gate answered {(datetime.now(timezone.utc) - asked).total_seconds():.2f}s after the button.')
             finish('success', unlockResult='Device acknowledged the gate open command.', unlockError=None)
         except Exception as error:
             self.log(f'Gate open failed: {error}')
@@ -743,7 +758,7 @@ def make_handler(bridge, serials, password, allowed_ips=()):
                 return self.reply(200, '\n'.join([
                     f'GET OPTION FROM: {serial}', f"ATTLOGStamp={stamps.get('ATTLOG', '0')}",
                     f"OPERLOGStamp={stamps.get('OPERLOG', '0')}", 'ATTPHOTOStamp=None', 'ErrorDelay=30',
-                    'Delay=3', 'TransTimes=00:00;12:00', 'TransInterval=1',
+                    'Delay=1', 'TransTimes=00:00;12:00', 'TransInterval=1',
                     'TransFlag=TransData AttLog\tOpLog\tEnrollUser\tChgUser\tEnrollFP\tChgFP',
                     f'TimeZone={bridge.tz_minutes}', 'Realtime=1', 'Encrypt=None']) + '\n')
             if path == '/iclock/cdata':
@@ -757,7 +772,7 @@ def make_handler(bridge, serials, password, allowed_ips=()):
                     bridge.state.save()
                 return self.reply(200, f'OK: {len(body.splitlines())}')
             if path == '/iclock/getrequest':
-                return self.reply(200, bridge.take_commands())
+                return self.reply(200, bridge.take_commands(LONG_POLL))
             if path == '/iclock/devicecmd':
                 bridge.command_results(self.body())
             return self.reply(200, 'OK')
