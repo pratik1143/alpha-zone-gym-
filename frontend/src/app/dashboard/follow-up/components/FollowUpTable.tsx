@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { Search, Filter, MoreHorizontal, Phone, MessageSquare, MapPin } from 'lucide-react';
 import { daysUntilExpiry, calculateRealAttendance } from '@/lib/utils';
+import { memberLabel } from '@/lib/memberNumber';
 interface FollowUpTableProps {
   members: any[];
   search: string;
@@ -144,7 +145,7 @@ export default function FollowUpTable({ members, search, setSearch, statusFilter
                       <div>
                         <div className="font-bold text-slate-900">{member.name}</div>
                         <div className="text-xs text-slate-500 flex items-center gap-1">
-                          {member.memberId || member.id}
+                          {memberLabel(member)}
                         </div>
                         <div className="text-[10px] text-slate-400 font-mono mt-0.5">{member.phone}</div>
                       </div>

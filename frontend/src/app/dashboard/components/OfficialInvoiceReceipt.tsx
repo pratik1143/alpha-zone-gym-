@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { formatDate, formatPhoneNumber } from '@/lib/utils';
+import { memberNumber } from '@/lib/memberNumber';
 
 interface OfficialInvoiceProps {
   invoice: any;
@@ -14,7 +15,7 @@ export default function OfficialInvoiceReceipt({ invoice, member, onPrint, onWha
   if (!invoice && !member) return null;
 
   const invNumber = invoice?.invoiceNumber || invoice?.invoice || member?.memberId || '00664';
-  const memberId = member?.biometricId || member?.deviceUserId || member?.clientId || member?.customId || member?.memberId || '431';
+  const memberId = memberNumber(member) || member?.biometricId || member?.deviceUserId || member?.clientId || member?.customId || member?.memberId || '431';
   const memberName = member?.name || invoice?.memberName || (invoice?.memberId ? 'Unknown / Deleted Member' : 'Member');
   const rawPhone = member?.phone || member?.mobile || invoice?.memberPhone || '';
   const memberPhone = formatPhoneNumber(rawPhone);

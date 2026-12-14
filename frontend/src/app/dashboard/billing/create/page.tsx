@@ -18,6 +18,7 @@ import { formatDate, formatPhoneNumber, cleanPlanName } from '@/lib/utils';
 import OfficialInvoiceReceipt from '../../components/OfficialInvoiceReceipt';
 import { calculateUpgradeBill, extractPriceFromPlanString, getDefaultPriceForPlan, isInvoiceMatchingMember, normalizeBillingTransaction, resolveMemberIdentifierKeys } from '@/services/billingService';
 import { getCanonicalISTDate } from '@/hooks/useTodaysPayments';
+import { memberLabel } from '@/lib/memberNumber';
 
 // ─── CRM Blue Design Tokens ──────────────────────────────────────────
 const BLUE_PRIMARY = '#0B5CBE';
@@ -103,7 +104,7 @@ function UniversalBillingTerminalContent() {
   // Sync initial member search label only when selectedMemberId changes
   useEffect(() => {
     if (selectedMember) {
-      setMemberSearch(`${selectedMember.name} (${selectedMember.memberId || selectedMember.id})`);
+      setMemberSearch(`${selectedMember.name} (${memberLabel(selectedMember)})`);
     } else if (selectedMemberId && !selectedMember) {
       fetchMembers(true);
       (async () => {
@@ -777,7 +778,7 @@ function UniversalBillingTerminalContent() {
                             key={m.id}
                             onClick={() => {
                               setSelectedMemberId(m.id);
-                              setMemberSearch(`${m.name} (${m.memberId || m.id})`);
+                              setMemberSearch(`${m.name} (${memberLabel(m)})`);
                               setShowMemberDropdown(false);
                               router.replace(`/dashboard/billing/create?mode=${activeMode}&id=${m.id}`);
                             }}
@@ -789,7 +790,7 @@ function UniversalBillingTerminalContent() {
                               </div>
                               <div>
                                 <div className="text-xs font-extrabold text-slate-900">{m.name}</div>
-                                <div className="text-[10px] text-slate-400 font-medium">{m.memberId || m.id} • {m.phone}</div>
+                                <div className="text-[10px] text-slate-400 font-medium">{memberLabel(m)} • {m.phone}</div>
                               </div>
                             </div>
                             <span className="text-[10px] font-bold text-slate-500 uppercase">{m.status || 'Active'}</span>
@@ -812,7 +813,7 @@ function UniversalBillingTerminalContent() {
                           <div className="flex items-center gap-2">
                             <h3 className="text-sm font-black text-slate-900">{selectedMember.name}</h3>
                             <span className="px-2 py-0.5 rounded bg-blue-100 text-[#0B5CBE] text-[10px] font-black">
-                              {selectedMember.memberId || selectedMember.id}
+                              {memberLabel(selectedMember)}
                             </span>
                           </div>
                           <div className="text-[11px] text-slate-500 font-semibold mt-0.5">

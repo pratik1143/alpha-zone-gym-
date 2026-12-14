@@ -70,6 +70,7 @@ import RenewalWizardModal from "./components/RenewalWizardModal";
 import SmartPhotoCapture from "../components/SmartPhotoCapture";
 import { db as fDb, isFirebaseReady } from "@/lib/firebase";
 import API from "@/services/api";
+import { memberLabel } from '@/lib/memberNumber';
 
 const statusCfg = {
   active: { label: "Active", cls: "badge-green", dot: "#22C55E" },
@@ -1765,7 +1766,7 @@ export default function MembersPage() {
                   <div className="flex items-center justify-between px-4 py-2.5">
                     <span className="text-slate-500 font-semibold">Member ID</span>
                     <span className="font-extrabold text-slate-900 font-mono">
-                      #{deleteMemberTarget.clientId || deleteMemberTarget.memberId || deleteMemberTarget.id}
+                      {memberLabel(deleteMemberTarget)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between px-4 py-2.5">

@@ -19,6 +19,7 @@ import toast from '@/lib/toast';
 import { db } from '@/lib/firebase';
 import { addDoc, collection } from 'firebase/firestore';
 import RenewalWizardModal from '../members/components/RenewalWizardModal';
+import { memberLabel } from '@/lib/memberNumber';
 
 export default function ExpiredPage() {
   const router = useRouter();
@@ -490,7 +491,7 @@ export default function ExpiredPage() {
                               {member.name}
                             </div>
                             <div className="text-[10px] text-slate-400 font-mono font-bold mt-0.5">
-                              #{memberCode}
+                              {memberLabel(member)}
                             </div>
                           </div>
                         </div>
@@ -803,7 +804,7 @@ export default function ExpiredPage() {
                   You are about to permanently remove:
                 </p>
                 <div className="p-2.5 bg-white rounded-xl border border-rose-200 font-black text-rose-950">
-                  {deleteTargetMember.name} <span className="font-mono text-slate-500 font-bold">#{deleteTargetMember.memberId || deleteTargetMember.id}</span>
+                  {deleteTargetMember.name} <span className="font-mono text-slate-500 font-bold">{memberLabel(deleteTargetMember)}</span>
                 </div>
                 <p className="text-[11px] text-rose-700 font-normal">
                   All membership history, biometric logs, and invoices for this member will be permanently deleted across Alpha Zone OS.

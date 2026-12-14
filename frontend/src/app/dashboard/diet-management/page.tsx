@@ -11,6 +11,7 @@ import { useGymStore, useTrainerStore, useAuthStore } from '@/store';
 import { getInitials } from '@/lib/utils';
 import toast from '@/lib/toast';
 import API from '@/services/api';
+import { memberLabel } from '@/lib/memberNumber';
 
 export default function DietManagementPage() {
   const { user } = useAuthStore();
@@ -318,7 +319,7 @@ export default function DietManagementPage() {
               >
                 <div className="truncate pr-2">
                   <div className="font-semibold text-slate-800">{m.name}</div>
-                  <div className="text-[9px] text-slate-400 font-mono mt-0.5">{m.memberId || m.id}</div>
+                  <div className="text-[9px] text-slate-400 font-mono mt-0.5">{memberLabel(m)}</div>
                 </div>
                 <span className="text-[9px] font-bold bg-slate-100 text-slate-600 px-2.5 py-0.5 rounded-full capitalize shrink-0">
                   {m.goal || 'Fitness'}

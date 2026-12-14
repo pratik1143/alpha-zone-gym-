@@ -18,6 +18,7 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, 
   BarChart, Bar, Cell 
 } from 'recharts';
+import { memberLabel } from '@/lib/memberNumber';
 
 export default function RiskRadarPage() {
   const { user } = useAuthStore();
@@ -541,7 +542,7 @@ export default function RiskRadarPage() {
                       />
                       <div className="min-w-0">
                         <h4 className="text-xs font-black text-slate-900 truncate leading-tight">{m.name}</h4>
-                        <p className="text-[9px] font-mono text-slate-400 mt-1">{m.memberId || m.id} · {m.plan}</p>
+                        <p className="text-[9px] font-mono text-slate-400 mt-1">{memberLabel(m)} · {m.plan}</p>
                         <p className="text-[8.5px] font-bold text-slate-500 mt-0.5">Trainer: {hasTrainer ? m.trainer : <span className="text-rose-500">Unassigned</span>}</p>
                       </div>
                     </div>

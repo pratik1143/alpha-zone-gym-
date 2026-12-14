@@ -15,6 +15,7 @@ import API from '@/services/api';
 import toast from '@/lib/toast';
 import MemberAvatar from '../../follow-up/components/MemberAvatar';
 import OfficialInvoiceReceipt from '../../components/OfficialInvoiceReceipt';
+import { memberLabel } from '@/lib/memberNumber';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface RenewalWizardProps {
@@ -575,7 +576,7 @@ export default function RenewalWizardModal({ isOpen, member, onClose, onSuccess 
                   <div className="flex-1 min-w-0">
                     <div className="font-black text-slate-900 text-sm truncate">{member.name}</div>
                     <div className="text-[11px] text-slate-500 font-semibold mt-0.5">
-                      #{member.memberId || member.id} &nbsp;·&nbsp; {member.phone || '—'}
+                      {memberLabel(member)} &nbsp;·&nbsp; {member.phone || '—'}
                     </div>
                     <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                       <span className="text-[10px] font-bold text-slate-600 bg-white border border-slate-200 px-2 py-0.5 rounded-lg">
@@ -1091,7 +1092,7 @@ export default function RenewalWizardModal({ isOpen, member, onClose, onSuccess 
                     <div>
                       <div className="font-black text-slate-900 text-sm">{member.name}</div>
                       <div className="text-[11px] text-slate-500 font-semibold">
-                        #{member.memberId || member.id} &nbsp;·&nbsp; {member.phone || '—'}
+                        {memberLabel(member)} &nbsp;·&nbsp; {member.phone || '—'}
                       </div>
                     </div>
                   </div>
@@ -1247,7 +1248,7 @@ export default function RenewalWizardModal({ isOpen, member, onClose, onSuccess 
                     />
                     <div>
                       <div className="font-black text-slate-900 text-sm">{member.name}</div>
-                      <div className="text-[10px] text-slate-500">#{member.memberId || member.id}</div>
+                      <div className="text-[10px] text-slate-500">{memberLabel(member)}</div>
                     </div>
                   </div>
 

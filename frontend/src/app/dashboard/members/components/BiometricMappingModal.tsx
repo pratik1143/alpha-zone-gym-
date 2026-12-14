@@ -6,6 +6,7 @@ import { X, Fingerprint, Search, CheckCircle2, User, Sparkles, RefreshCw, Zap, A
 import toast from '@/lib/toast';
 import { useGymStore } from '@/store';
 import API from '@/services/api';
+import { memberLabel } from '@/lib/memberNumber';
 
 interface BiometricMappingModalProps {
   isOpen: boolean;
@@ -281,7 +282,7 @@ export default function BiometricMappingModal({ isOpen, onClose, targetMember }:
                 >
                   {filteredMembers.map((m: any) => (
                     <option key={m.id} value={m.id}>
-                      {m.name} ({m.memberId || m.phone}) {m.biometricId ? `[Current Bio ID: #${m.biometricId}]` : '[Unmapped]'}
+                      {m.name} ({memberLabel(m)}) {m.biometricId ? `[Current Bio ID: #${m.biometricId}]` : '[Unmapped]'}
                     </option>
                   ))}
                 </select>

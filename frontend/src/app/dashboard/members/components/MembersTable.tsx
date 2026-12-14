@@ -14,6 +14,7 @@ import { useGymStore } from '@/store';
 import toast from '@/lib/toast';
 import { useRouter } from 'next/navigation';
 import MemberAvatar from '../../components/MemberAvatar';
+import { memberLabel, memberNumber } from '@/lib/memberNumber';
 
 export interface FilterState {
   gender: string;
@@ -50,25 +51,9 @@ const isPtMember = (member: any) => {
     || hasPtPlan;
 };
 
-const getNumericMemberId = (member: any): number | null => {
-  for (const value of [member?.clientId, member?.memberId, member?.id]) {
-    if (value === undefined || value === null || value === '') continue;
-    const matches = String(value).match(/\d+/g);
-    if (!matches?.length) continue;
-    const parsed = Number(matches[matches.length - 1]);
-    if (Number.isFinite(parsed) && parsed > 0) return parsed;
-  }
-  return null;
-};
-
-const compareMembersById = (a: any, b: any) => {
-  const aId = getNumericMemberId(a);
-  const bId = getNumericMemberId(b);
-  if (aId === null && bId !== null) return 1;
-  if (aId !== null && bId === null) return -1;
-  if (aId !== null && bId !== null && aId !== bId) return aId - bId;
-  return String(a?.name || '').localeCompare(String(b?.name || ''));
-};
+// Newest member first.
+const compareMembersByNumber = (a: any, b: any) =>
+  memberNumber(b) - memberNumber(a) || String(a?.name || '').localeCompare(String(b?.name || ''));
 
 const initialFilterState: FilterState = {
   gender: 'all',
@@ -132,7 +117,6 @@ const MemberTableRow = memo(function MemberTableRow({
       ? 'bg-amber-50 text-amber-700 border-amber-200'
       : 'bg-rose-50 text-rose-700 border-rose-200';
 
-  const displayClientId = member.clientId ? `AZ-${member.clientId}` : (member.memberId || member.id);
   const hasPt = isPtMember(member);
 
   // Gender resolution (Strict - No guessing or random assigning)
@@ -172,7 +156,7 @@ const MemberTableRow = memo(function MemberTableRow({
               )}
             </div>
             <div className="text-xs text-slate-400 font-mono mt-0.5">
-              <span className="font-bold text-slate-700">#{displayClientId}</span>
+              <span className="font-bold text-slate-700">{memberLabel(member)}</span>
             </div>
           </div>
         </div>
@@ -423,7 +407,8 @@ export default function MembersTable({
     return members.filter(m => {
       // 1. Text Search Filter
       if (q) {
-        const nameMatch = (m.name || m.fullName || '').toLowerCase().includes(q);
+        const nameMatch = (m.name || m.fullName || '').toLowerCase().includes(q)
+          || String(memberNumber(m)) === q.replace(/^(member\s*|#)/, '');
         const idMatch = (
           String(m.memberId || '').toLowerCase().includes(q) ||
           String(m.id || '').toLowerCase().includes(q) ||
@@ -546,7 +531,7 @@ export default function MembersTable({
       }
 
       return true;
-    }).sort(compareMembersById);
+    }).sort(compareMembersByNumber);
   }, [members, search, statusFilter, filters]);
 
   // Active filter count
@@ -872,7 +857,7 @@ export default function MembersTable({
         </div>
         <div className="text-xs font-bold text-slate-500">
           Showing <b className="text-[#10233f] font-mono">{filtered.length}</b> members
-          <span className="ml-2 inline-flex items-center rounded-full border border-blue-100 bg-blue-50 px-2 py-1 text-[10px] font-black uppercase tracking-wide text-[#0b5cbe]">ID ↑</span>
+          <span className="ml-2 inline-flex items-center rounded-full border border-blue-100 bg-blue-50 px-2 py-1 text-[10px] font-black uppercase tracking-wide text-[#0b5cbe]">Newest first</span>
         </div>
       </div>
 
@@ -884,7 +869,6 @@ export default function MembersTable({
           </div>
         ) : (
           paginatedMembers.map((member, idx) => {
-            const displayId = member.clientId ? `AZ-${member.clientId}` : (member.memberId || member.id);
             const days = member.daysLeft;
             const isExpired = days < 0;
             const amountPaid = Number(member.amountPaid ?? member.paid ?? member.totalPaid ?? 0);
@@ -903,7 +887,7 @@ export default function MembersTable({
                         <span>{member.name}</span>
                         {isPtMember(member) && <span className="inline-flex items-center gap-1 px-2 py-1 bg-amber-100 text-amber-900 text-[9px] font-black rounded-md uppercase border border-amber-300">PT MEMBER</span>}
                       </div>
-                      <div className="text-xs text-slate-500 font-mono mt-0.5">ID: <strong className="text-slate-800">#{displayId}</strong></div>
+                      <div className="text-xs text-slate-500 font-mono mt-0.5"><strong className="text-slate-800">{memberLabel(member)}</strong></div>
                       <div className="text-[11px] text-slate-400 font-mono">{member.phone || 'No phone'}</div>
                     </div>
                   </div>

@@ -13,6 +13,7 @@ import { doc, updateDoc, addDoc, collection, query, onSnapshot } from 'firebase/
 import { useGymStore } from '@/store';
 import API from '@/services/api';
 import { resolveAvatarUrl, MALE_DEFAULT_AVATAR, FEMALE_DEFAULT_AVATAR } from '@/lib/avatar';
+import { memberLabel } from '@/lib/memberNumber';
 
 interface PTBillingModalProps {
   isOpen: boolean;
@@ -525,7 +526,7 @@ export default function PtBillingModal({
                     </div>
                   </div>
                   <span className="text-[11px] font-mono font-black text-indigo-600 bg-indigo-50 border border-indigo-200/80 px-2.5 py-1 rounded-lg shrink-0">
-                    #{member?.clientId || member?.memberId || member?.id}
+                    {memberLabel(member)}
                   </span>
                 </div>
 

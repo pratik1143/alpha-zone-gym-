@@ -42,6 +42,7 @@ import { getTodayInIndia, isTodayInIndia, isOverdueInIndia, isUpcomingInIndia, f
 import { getFollowUpTypeStyle } from '@/lib/followupUtils';
 import MemberAvatar from './components/MemberAvatar';
 import FollowUpPhoneNumber from './components/FollowUpPhoneNumber';
+import { memberLabel } from '@/lib/memberNumber';
 
 // Helper: Resolve memberId safely for navigation (Data Safety enforced)
 export function getValidMemberId(task: FollowUpItem | any, membersList: any[] = []): string | null {
@@ -1316,7 +1317,7 @@ export default function FollowUpManager() {
                             )}
 
                             <span className="text-[10px] font-mono font-bold text-slate-400">
-                              ID: {m.memberId || m.id}
+                              {memberLabel(m)}
                             </span>
 
                             {m.phone && (

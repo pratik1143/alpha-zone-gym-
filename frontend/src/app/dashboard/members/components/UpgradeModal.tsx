@@ -15,6 +15,7 @@ import API from '@/services/api';
 import toast from '@/lib/toast';
 import MemberAvatar from '../../follow-up/components/MemberAvatar';
 import OfficialInvoiceReceipt from '../../components/OfficialInvoiceReceipt';
+import { memberLabel } from '@/lib/memberNumber';
 
 interface UpgradeModalProps {
   isOpen: boolean;
@@ -489,7 +490,7 @@ export default function UpgradeModal({
                 </span>
               </div>
               <p className="text-xs text-purple-100/90 font-medium">
-                {member.name} • {member.memberId || 'Member'}
+                {member.name} • {memberLabel(member)}
               </p>
             </div>
           </div>
@@ -922,7 +923,7 @@ export default function UpgradeModal({
                     <div>
                       <div className="text-slate-400 text-[10px] font-bold uppercase">Member</div>
                       <div className="font-extrabold text-slate-900 text-sm mt-0.5">{member.name}</div>
-                      <div className="text-[11px] text-slate-500 font-mono">ID: {member.memberId || member.id}</div>
+                      <div className="text-[11px] text-slate-500 font-mono">{memberLabel(member)}</div>
                     </div>
                     <div className="border-l border-slate-100 pl-4">
                       <div className="text-slate-400 text-[10px] font-bold uppercase">Upgrade Transaction Date</div>

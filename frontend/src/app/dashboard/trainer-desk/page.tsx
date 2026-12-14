@@ -14,6 +14,7 @@ import toast from '@/lib/toast';
 import API from '@/services/api';
 import { collection, doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { db as fDb, isFirebaseReady } from '@/lib/firebase';
+import { memberLabel } from '@/lib/memberNumber';
 
 interface Trainer {
   id: string;
@@ -719,7 +720,7 @@ export default function TrainerDeskPage() {
                           {c.name}
                         </h4>
                         <p className={`text-[9px] font-mono mt-0.5 ${isSelected ? 'text-slate-400' : 'text-slate-400'}`}>
-                          {c.memberId || c.id} · {c.plan?.split(' ')[0]}
+                          {memberLabel(c)} · {c.plan?.split(' ')[0]}
                         </p>
                       </div>
                     </div>

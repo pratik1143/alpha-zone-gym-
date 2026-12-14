@@ -30,6 +30,7 @@ import BillingTab from './components/BillingTab';
 import CommunicationTab from './components/CommunicationTab';
 import AttendanceTab, { watchAttendance } from './components/AttendanceTab';
 import './member-detail-mobile.css';
+import { memberLabel } from '@/lib/memberNumber';
 
 const TABS = [
   'Profile', 'Billing', 'Communication', 'Attendance'
@@ -336,7 +337,7 @@ export default function ClientProfileSystem() {
             </button>
 
             <span className="text-[11px] font-mono font-black text-indigo-600 bg-indigo-50 border border-indigo-200/70 px-2 py-0.5 rounded-lg">
-              #{member.clientId || member.memberId || member.id}
+              {memberLabel(member)}
             </span>
           </div>
 

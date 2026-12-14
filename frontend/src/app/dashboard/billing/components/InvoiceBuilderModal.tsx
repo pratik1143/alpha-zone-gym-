@@ -13,6 +13,7 @@ import toast from '@/lib/toast';
 import { z } from 'zod';
 
 import { useGymStore } from '@/store';
+import { memberLabel } from '@/lib/memberNumber';
 
 // ── Zod Validation Schema for Payment Collection ──────────────────────────
 const paymentFormSchema = z.object({
@@ -376,7 +377,7 @@ export default function InvoiceBuilderModal({ isOpen, type, onClose, members }: 
                     <div>
                       <div className="text-xs font-black text-slate-900">{selectedMember.name}</div>
                       <div className="text-[11px] font-medium text-slate-500 flex items-center gap-2 mt-0.5">
-                        <span className="font-mono">ID: {selectedMember.memberId || selectedMember.id?.slice(0,8)}</span>
+                        <span className="font-mono">{memberLabel(selectedMember)}</span>
                         <span>•</span>
                         <span>{selectedMember.phone || 'No phone'}</span>
                       </div>

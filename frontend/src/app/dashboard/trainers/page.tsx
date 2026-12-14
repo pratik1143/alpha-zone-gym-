@@ -16,6 +16,7 @@ import { useGymStore } from '@/store';
 import { resolveAvatarUrl, MALE_DEFAULT_AVATAR, FEMALE_DEFAULT_AVATAR, normalizeStatus } from '@/lib/avatar';
 import staffDirectoryService, { UnifiedStaff, BASELINE_REAL_TRAINERS } from '@/services/staff.service';
 import SmartPhotoCapture from '../components/SmartPhotoCapture';
+import { memberLabel } from '@/lib/memberNumber';
 
 const SPECIALIZATIONS = [
   'Fitness Trainer',
@@ -1195,7 +1196,7 @@ export default function TrainersPage() {
                           />
                           <div className="min-w-0">
                             <span className="text-xs text-slate-900 block truncate">{m.name}</span>
-                            <span className="text-[10px] text-slate-400 font-mono block">#{m.memberId || m.id} • {m.plan || 'Standard'}</span>
+                            <span className="text-[10px] text-slate-400 font-mono block">{memberLabel(m)} • {m.plan || 'Standard'}</span>
                           </div>
                         </div>
 
@@ -1326,7 +1327,7 @@ export default function TrainersPage() {
                       <div key={m.id} className="p-3 bg-slate-50 rounded-xl border border-slate-100 flex items-center justify-between text-xs">
                         <div>
                           <span className="font-extrabold text-slate-900 block">{m.name}</span>
-                          <span className="text-[10px] text-slate-400 font-mono">#{m.memberId || m.id} • 📞 {m.phone}</span>
+                          <span className="text-[10px] text-slate-400 font-mono">{memberLabel(m)} • 📞 {m.phone}</span>
                         </div>
                         <span className="px-2 py-0.5 rounded-lg bg-blue-50 text-[#0b5cbe] text-[10px] font-bold border border-blue-200/50">
                           {m.plan || 'Standard'}

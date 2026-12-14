@@ -3,6 +3,7 @@
 import { AlertTriangle, LockOpen, Loader2 } from 'lucide-react';
 import { membershipOf, timeOf, type Person } from './data';
 import { Avatar, Badge, CARD, Empty } from './ui';
+import { memberLabel, memberNumber } from '@/lib/memberNumber';
 
 export type Visit = any;
 
@@ -77,7 +78,7 @@ export default function HomeView({ visits, members, findPerson, opening, onOpenG
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-black">{person?.name || visit.memberName}</div>
                     <div className="truncate text-xs font-medium text-slate-500">
-                      {[visit.memberCode, person?.plan || person?.role, visit.method === 'manual' ? 'manual' : ''].filter(Boolean).join(' · ')}
+                      {[memberNumber(person) ? memberLabel(person) : visit.memberCode, person?.plan || person?.role, visit.method === 'manual' ? 'manual' : ''].filter(Boolean).join(' · ')}
                     </div>
                   </div>
                   {!person ? <Badge tone="amber">Not linked</Badge> : visit.status === 'denied' || visit.status === 'expired' ? <Badge tone="red">{visit.status}</Badge> : null}

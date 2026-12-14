@@ -21,7 +21,8 @@ export function recentAt(person: Person): number {
     const ms = seconds ? seconds * 1000 : value ? new Date(value).getTime() : 0;
     return Number.isFinite(ms) ? ms : 0;
   };
-  return Math.max(time(person.lastBilledAt), time(person.createdAt)) || time(person.joinDate);
+  // Imported members were all "created" at import time, so that says nothing about them.
+  return Math.max(time(person.lastBilledAt), person.clientId ? 0 : time(person.createdAt));
 }
 
 export const pinOf = (person: Person) => String(person?.biometricId || person?.deviceUserId || '').trim();

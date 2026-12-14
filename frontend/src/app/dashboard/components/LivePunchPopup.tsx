@@ -5,6 +5,7 @@ import API from '@/services/api';
 import toast from '@/lib/toast';
 import { useGymStore } from '@/store';
 import { resolveAvatarUrl } from '@/lib/avatar';
+import { memberLabel, memberNumber } from '@/lib/memberNumber';
 
 const LOOKS: Record<string, { title: string; color: string }> = {
   granted: { title: 'Welcome', color: '#16a34a' },
@@ -109,7 +110,7 @@ export default function LivePunchPopup({ onPunch }: { onPunch?: () => void }) {
         />
         <div style={{ fontSize: 13 }}>
           <div style={{ fontSize: 17, fontWeight: 800 }}>{punch.memberName}</div>
-          <div>{[punch.memberCode, punch.plan].filter(Boolean).join(' · ')}</div>
+          <div>{[memberNumber(punch) ? memberLabel(punch) : punch.memberCode, punch.plan].filter(Boolean).join(' · ')}</div>
           {punch.expiryDate ? <div>Expiry: {punch.expiryDate}</div> : null}
           {punch.reason ? <div style={{ color: look.color, fontWeight: 700 }}>{punch.reason}</div> : null}
           <div style={{ color: '#64748b' }}>{new Date(punch.timestamp).toLocaleTimeString('en-IN')}</div>

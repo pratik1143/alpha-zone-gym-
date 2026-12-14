@@ -7,6 +7,7 @@ import API from '@/services/api';
 import toast from '@/lib/toast';
 import { dayOf, fingerOf, membershipOf, pinOf, recentAt, runMachineCommand, type MachineUser, type Membership, type Person, type Tone } from './data';
 import { Avatar, Badge, BUTTON, CARD, Empty, INPUT, PRIMARY, SOFT } from './ui';
+import { memberLabel, memberNumber } from '@/lib/memberNumber';
 
 const LOOK: Record<Membership, { label: string; tone: Tone }> = {
   active: { label: 'Active', tone: 'green' },
@@ -49,9 +50,10 @@ export default function PeopleView({ kind, people, machine, present, filter, onF
 
   const query = search.trim().toLowerCase();
   const list = people.filter((p) => matchesFilter(p, filter)
-    && (!query || `${p.name || ''} ${p.phone || ''} ${p.memberId || ''} ${pinOf(p)}`.toLowerCase().includes(query)))
+    && (!query || `${p.name || ''} ${p.phone || ''} ${p.memberId || ''} ${pinOf(p)}`.toLowerCase().includes(query)
+      || (!staff && String(memberNumber(p)) === query)))
     // The newest joining or bill comes first, ready to be enrolled.
-    .sort((a, b) => recentAt(b) - recentAt(a));
+    .sort((a, b) => recentAt(b) - recentAt(a) || memberNumber(b) - memberNumber(a));
   const today = dayOf(Date.now());
 
   const send = async (person: Person) => {
@@ -110,7 +112,7 @@ export default function PeopleView({ kind, people, machine, present, filter, onF
                 <div className="min-w-0">
                   <div className="truncate text-[15px] font-black">{person.name}</div>
                   <div className="truncate text-xs font-medium text-slate-500">
-                    {[person.phone, staff ? person.role : person.plan, pinOf(person) ? `ID ${pinOf(person)}` : ''].filter(Boolean).join(' · ')}
+                    {[staff ? '' : memberLabel(person), person.phone, staff ? person.role : person.plan, pinOf(person) ? `Machine ID ${pinOf(person)}` : ''].filter(Boolean).join(' · ')}
                   </div>
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                     {recentAt(person) && dayOf(recentAt(person)) === today ? <Badge tone="blue">New today</Badge> : null}
