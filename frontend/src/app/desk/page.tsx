@@ -217,6 +217,8 @@ function Desk() {
   const show = (next: Tab, nextFilter?: string) => {
     setTab(next);
     setFilter(nextFilter || 'all');
+    // A bill may have been made on another screen since the list was loaded.
+    if (next === 'members') fetchMembers(true);
     setHistory({ search: '', days: 0 });
     window.scrollTo({ top: 0 });
   };
@@ -301,7 +303,7 @@ function Desk() {
           </form>
         </div>
       ) : null}
-      <AddMemberModal isOpen={addOpen} onClose={() => { setAddOpen(false); fetchMembers(true); }} />
+      <AddMemberModal isOpen={addOpen} onClose={() => { setAddOpen(false); setFilter('all'); fetchMembers(true); }} />
       <LivePunchPopup />
     </div>
   );

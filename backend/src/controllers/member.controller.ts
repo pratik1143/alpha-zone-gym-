@@ -722,6 +722,7 @@ export const renewMembership = async (req: Request, res: Response) => {
         status: 'active',
         paymentStatus: calculatedPaymentStatus,
         membershipHistory: updatedHistory,
+        lastBilledAt: nowIso,
         updatedAt: nowIso,
       });
     } catch (memberErr: any) {
@@ -991,6 +992,7 @@ export const upgradeMembership = async (req: Request, res: Response) => {
         status: 'active',
         paymentStatus: calculatedStatus,
         membershipHistory: updatedHistory,
+        lastBilledAt: nowIso,
         updatedAt: nowIso,
       });
     } catch (memberErr: any) {

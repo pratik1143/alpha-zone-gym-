@@ -13,6 +13,17 @@ export const dateOf = (value: any) => (value
   ? new Date(value).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', timeZone: 'Asia/Kolkata' })
   : '—');
 
+/** When this person joined or was last billed, whichever is later. */
+export function recentAt(person: Person): number {
+  const time = (value: any) => {
+    // Firestore timestamps arrive from the API as { _seconds }.
+    const seconds = value?._seconds ?? value?.seconds;
+    const ms = seconds ? seconds * 1000 : value ? new Date(value).getTime() : 0;
+    return Number.isFinite(ms) ? ms : 0;
+  };
+  return Math.max(time(person.lastBilledAt), time(person.createdAt)) || time(person.joinDate);
+}
+
 export const pinOf = (person: Person) => String(person?.biometricId || person?.deviceUserId || '').trim();
 
 export type Membership = 'active' | 'expiring' | 'expired' | 'frozen' | 'blocked' | 'upcoming';

@@ -121,6 +121,7 @@ export const createInvoice = async (req: Request, res: Response) => {
 
       const finalExpiryTime = new Date(newExpiryString).getTime();
       await db.updateMember(m.id, {
+        lastBilledAt: new Date().toISOString(),
         expiryDate: newExpiryString,
         status: m.status === 'upcoming' ? 'upcoming' : (newExpiryString >= todayYMD ? 'active' : 'expired'),
         paymentStatus: newPaymentStatus,

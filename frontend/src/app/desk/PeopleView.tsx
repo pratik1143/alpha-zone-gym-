@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { CalendarCheck, Fingerprint, History, Plus, Receipt, Search, Send, Snowflake } from 'lucide-react';
 import API from '@/services/api';
 import toast from '@/lib/toast';
-import { fingerOf, membershipOf, pinOf, runMachineCommand, type MachineUser, type Membership, type Person, type Tone } from './data';
+import { dayOf, fingerOf, membershipOf, pinOf, recentAt, runMachineCommand, type MachineUser, type Membership, type Person, type Tone } from './data';
 import { Avatar, Badge, BUTTON, CARD, Empty, INPUT, PRIMARY, SOFT } from './ui';
 
 const LOOK: Record<Membership, { label: string; tone: Tone }> = {
@@ -49,7 +49,10 @@ export default function PeopleView({ kind, people, machine, present, filter, onF
 
   const query = search.trim().toLowerCase();
   const list = people.filter((p) => matchesFilter(p, filter)
-    && (!query || `${p.name || ''} ${p.phone || ''} ${p.memberId || ''} ${pinOf(p)}`.toLowerCase().includes(query)));
+    && (!query || `${p.name || ''} ${p.phone || ''} ${p.memberId || ''} ${pinOf(p)}`.toLowerCase().includes(query)))
+    // The newest joining or bill comes first, ready to be enrolled.
+    .sort((a, b) => recentAt(b) - recentAt(a));
+  const today = dayOf(Date.now());
 
   const send = async (person: Person) => {
     if (!pinOf(person)) {
@@ -110,6 +113,7 @@ export default function PeopleView({ kind, people, machine, present, filter, onF
                     {[person.phone, staff ? person.role : person.plan, pinOf(person) ? `ID ${pinOf(person)}` : ''].filter(Boolean).join(' · ')}
                   </div>
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    {recentAt(person) && dayOf(recentAt(person)) === today ? <Badge tone="blue">New today</Badge> : null}
                     {staff
                       ? <Badge tone={present.has(person.id) ? 'green' : 'gray'}>{present.has(person.id) ? 'Present today' : 'Absent'}</Badge>
                       : <Badge tone={state.tone}>{state.label}{person.expiryDate ? ` · ${String(person.expiryDate).slice(0, 10)}` : ''}</Badge>}
