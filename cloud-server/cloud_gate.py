@@ -377,7 +377,10 @@ class Bridge:
                 continue
             key = f'{pin}_{columns[1].strip()}'
             age = datetime.now(self.tz) - local
-            if key in self.state.seen or age > ATTENDANCE_MAX_AGE or age < -timedelta(hours=1):
+            if key in self.state.seen or age > ATTENDANCE_MAX_AGE:
+                continue
+            if age < -timedelta(hours=1):
+                self.log(f'Ignored a scan dated {local:%Y-%m-%d %H:%M}: check the date and time on the machine.')
                 continue
             self.record_punch(pin, local)
             with self.state.lock:
@@ -721,6 +724,8 @@ def make_handler(bridge, serials, password, allowed_ips=()):
 
         def device(self, method, path, query):
             serial, address = query.get('SN', ''), self.client_address[0]
+            # Some firmware, including this K90 Pro, asks for /iclock/getrequest.aspx.
+            path = path.removesuffix('.aspx')
             if serial not in serials or (allowed_ips and address not in allowed_ips):
                 logging.warning(f'Rejected device SN="{clean(serial, 40)}" from {address}. '
                                 'Add the serial to ALLOWED_SERIALS if it is yours.')

@@ -201,9 +201,17 @@ function Desk() {
                   {[person.phone, tab === 'members' ? person.plan : person.role, person.biometricId ? `ID ${person.biometricId}` : ''].filter(Boolean).join(' · ')}
                 </div>
                 {tab === 'members' ? (
-                  <div className={`text-sm font-bold ${person.status === 'frozen' || person.status === 'expired' ? 'text-red-600' : 'text-emerald-600'}`}>
-                    {[person.status, person.expiryDate ? `till ${person.expiryDate}` : ''].filter(Boolean).join(' · ')}
-                  </div>
+                  (() => {
+                    // The saved status is not updated when a membership runs out.
+                    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+                    const ended = Boolean(person.expiryDate) && String(person.expiryDate).slice(0, 10) < today;
+                    const status = ended && person.status !== 'frozen' ? 'expired' : person.status;
+                    return (
+                      <div className={`text-sm font-bold ${status === 'frozen' || status === 'expired' ? 'text-red-600' : 'text-emerald-600'}`}>
+                        {[status, person.expiryDate ? `till ${person.expiryDate}` : ''].filter(Boolean).join(' · ')}
+                      </div>
+                    );
+                  })()
                 ) : null}
               </div>
               <div className="flex flex-wrap gap-2">
