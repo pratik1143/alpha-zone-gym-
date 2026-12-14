@@ -133,7 +133,7 @@ function UniversalBillingTerminalContent() {
   }, [selectedMemberId]);
 
   useEffect(() => {
-    if (plans.length === 0) fetchPlans();
+    fetchPlans(); // always, so a plan added today is offered too
   }, []);
 
   useEffect(() => {
@@ -273,6 +273,10 @@ function UniversalBillingTerminalContent() {
         currentPending: 4500,
         previousInvoiceNo: 'INV-MEM-355612'
       };
+    }
+
+    if (selectedMember.awaitingFirstBill) {
+      return { package: 'No Plan', startDate: todayYMD, expiryDate: todayYMD, originalBill: 0, alreadyPaid: 0, currentPending: 0, previousInvoiceNo: '' };
     }
 
     const embeddedHistory = [
@@ -670,6 +674,7 @@ function UniversalBillingTerminalContent() {
           startDate: startDate,
           expiryDate: calculatedExpiryDate,
           status: calculatedExpiryDate >= todayYMD ? 'active' : 'expired',
+          awaitingFirstBill: false,
           paymentStatus: payStatus,
           totalBilled: newTotalBilled,
           totalPaid: newTotalPaid,
@@ -796,10 +801,24 @@ function UniversalBillingTerminalContent() {
               >
                 <Printer size={15} /> PRINT INVOICE
               </button>
+              {activeMode === 'new' && trainerParam && (
+                <button
+                  onClick={() => {
+                    setSuccessInvoice(null);
+                    setActiveMode('pt');
+                    setSelectedPackage(null);
+                    setUserEditedPaid(false);
+                    router.replace(`/dashboard/billing/create?${new URLSearchParams({ ...Object.fromEntries(searchParams.entries()), mode: 'pt' })}`);
+                  }}
+                  className="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 rounded-xl font-bold text-xs border-none cursor-pointer"
+                >
+                  MAKE PT BILL
+                </button>
+              )}
               <button
                 onClick={() => {
                   setSuccessInvoice(null);
-                  router.push('/dashboard/billing');
+                  router.push(searchParams.get('from') === 'desk' ? '/desk' : '/dashboard/billing');
                 }}
                 className={`px-5 py-2.5 ${BLUE_GRADIENT} ${BLUE_GRADIENT_HOVER} text-white rounded-xl font-bold text-xs shadow-md border-none cursor-pointer flex items-center gap-1.5`}
               >
@@ -922,7 +941,7 @@ function UniversalBillingTerminalContent() {
                             </span>
                           </div>
                           <div className="text-[11px] text-slate-500 font-semibold mt-0.5">
-                            BIO-{selectedMember.biometricId || selectedMember.deviceUserId || '221'} • Status: <span className="text-emerald-700 font-bold uppercase">{selectedMember.status || 'ACTIVE'}</span>
+                            BIO-{selectedMember.biometricId || selectedMember.deviceUserId || '221'} • Status: <span className="text-emerald-700 font-bold uppercase">{selectedMember.awaitingFirstBill ? 'NEW' : selectedMember.status || 'ACTIVE'}</span>
                           </div>
                         </div>
                       </div>
@@ -951,6 +970,9 @@ function UniversalBillingTerminalContent() {
                     </div>
                   </div>
                 ) : (
+                    selectedMember.awaitingFirstBill ? (
+                      <div className="p-4 rounded-xl bg-blue-50/60 border border-blue-200 text-xs font-bold text-[#0B5CBE]">New member: this is the first bill.</div>
+                    ) : (
                     <div className="p-4 rounded-xl bg-blue-50/60 border border-blue-200 space-y-2.5">
                       <span className="text-[10px] font-black uppercase text-[#0B5CBE] block tracking-wider">
                         CURRENT MEMBERSHIP SNAPSHOT
@@ -982,6 +1004,7 @@ function UniversalBillingTerminalContent() {
                         </div>
                       </div>
                     </div>
+                    )
                 )}
                   </div>
                 ) : (

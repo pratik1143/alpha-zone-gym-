@@ -277,9 +277,22 @@ export const createMember = async (req: Request, res: Response) => {
       fingerprintTemplateId: req.body.fingerprintTemplateId || null,
       faceStatus: req.body.faceStatus || 'NOT_ENROLLED',
       faceEnrolled: req.body.faceEnrolled === true,
-      paymentStatus: finalPaymentStatus
+      paymentStatus: finalPaymentStatus,
+      // The bill is made next, on the billing page: nothing is billed or paid yet.
+      ...(req.body.billLater ? {
+        plan: 'No Plan', price: 0, amount: 0, originalAmount: 0, netPayable: 0,
+        discountValue: 0, discountAmount: 0, discount: 0, taxAmount: 0, tax: 0,
+        totalBilled: 0, totalPaid: 0, outstandingBalance: 0,
+        expiryDate: new Date(Date.now() - 86400000).toISOString().split('T')[0],
+        status: 'expired', paymentStatus: 'pending', awaitingFirstBill: true
+      } : {})
     });
     db.invalidateMembersCache();
+
+    if (req.body.billLater) {
+      triggerWelcomeEmail(member).catch(err => console.error('[Automation] Welcome email failed:', err));
+      return res.status(201).json(member);
+    }
 
     // 1. Generate ONE authoritative MEMBERSHIP invoice for new member
     const invoiceNumber = req.body.invoiceNumber || `INV-${Math.floor(100000 + Math.random() * 900000)}`;

@@ -4,17 +4,16 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
-  X, User, Phone, Mail, Calendar, Heart, Shield, Smartphone, 
-  CheckCircle2, ArrowRight, ArrowLeft, CreditCard, DollarSign, 
-  Printer, Download, Sparkles, Fingerprint, Banknote, Wallet, 
-  ChevronRight, Dumbbell, Award, AlertCircle, FileText, Upload, Camera, Trash2, RefreshCw, AlertTriangle, Check, SwitchCamera, Lock
+  X, User, 
+  ArrowRight, ArrowLeft, 
+  Fingerprint, 
+  ChevronRight, AlertCircle, Upload, Camera, Trash2, RefreshCw, AlertTriangle, Check
 } from 'lucide-react';
 import toast from '@/lib/toast';
 import { useGymStore } from '@/store';
-import OfficialInvoiceReceipt from '@/app/dashboard/components/OfficialInvoiceReceipt';
+import { useRouter } from 'next/navigation';
 import API from '@/services/api';
 import { shrinkPhoto } from '@/lib/avatar';
-import { membershipEngine } from '@/lib/engines/membershipEngine';
 import { db } from '@/lib/firebase';
 import { collection, query, onSnapshot } from 'firebase/firestore';
 import { z } from 'zod';
@@ -94,53 +93,18 @@ const step2Schema = z.object({
   path: ['anniversaryDate'],
 });
 
-const ptStepSchema = z.object({
-  ptAmount: z.number().min(0, 'PT amount cannot be negative'),
-  ptDiscount: z.number().min(0, 'Discount cannot be negative'),
-  ptTax: z.number().min(0, 'Tax cannot be negative'),
-  ptStartDate: z.string().min(1, 'Please select PT start date'),
-  ptExpiryDate: z.string().min(1, 'Please select PT expiry date'),
-}).refine((data) => {
-  if (!data.ptStartDate || !data.ptExpiryDate) return true;
-  return new Date(data.ptExpiryDate) >= new Date(data.ptStartDate);
-}, {
-  message: 'PT Expiry Date cannot be before Start Date',
-  path: ['ptExpiryDate'],
-});
-
 const MAX_PHOTO_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 
-function deduplicatePackages(rawPlans: any[]) {
-  const map = new Map<string, any>();
-  rawPlans.forEach((p) => {
-    const name = String(p.name || '').trim().toLowerCase();
-    const duration = String(p.duration || '').trim().toLowerCase();
-    const key = `${name}_${duration}`;
-    if (key && !map.has(key)) {
-      map.set(key, p);
-    }
-  });
-  return Array.from(map.values());
-}
-
 export default function AddMemberModal(props: AddMemberModalProps) {
-  const fetchPlans = useGymStore((state) => state.fetchPlans);
-  useEffect(() => {
-    fetchPlans();
-  }, [fetchPlans]);
-
   // The form exists only while open, so every new member starts blank. When it
   // stayed mounted, the last member's details and bill came back on reopening.
   return props.isOpen ? <AddMemberForm {...props} /> : null;
 }
 
 function AddMemberForm({ isOpen, onClose, initialBiometricId = '', biometricAlreadyOnDevice = false, fingerprintDeviceId = '' }: AddMemberModalProps) {
-  const { plans, fetchPlans, addMember, fetchPayments, members, fetchNextBiometricId } = useGymStore();
+  const { addMember, members, fetchNextBiometricId } = useGymStore();
 
-  useEffect(() => {
-    fetchPlans();
-  }, [fetchPlans]);
-
+  const router = useRouter();
   const [step, setStep] = useState(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
@@ -149,7 +113,6 @@ function AddMemberForm({ isOpen, onClose, initialBiometricId = '', biometricAlre
   // Field Errors State
   const [step1Errors, setStep1Errors] = useState<Record<string, string>>({});
   const [step2Errors, setStep2Errors] = useState<Record<string, string>>({});
-  const [ptErrors, setPtErrors] = useState<Record<string, string>>({});
   const [photoError, setPhotoError] = useState<string | null>(null);
 
   // Step 1: Basic Bio Information (NO payment/billing fields here!)
@@ -166,18 +129,6 @@ function AddMemberForm({ isOpen, onClose, initialBiometricId = '', biometricAlre
   const [cameraError, setCameraError] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-
-  const rawPlans = plans && plans.length > 0 ? plans : [
-    { id: 'p_mon', name: '1 MONTH', price: 3000, duration: '30 Days' },
-    { id: 'p_qrt', name: '3 MONTHS', price: 6500, duration: '90 Days' },
-    { id: 'p_semi', name: '6 MONTHS', price: 9500, duration: '180 Days' },
-    { id: 'p_plus', name: '3+1 MONTH', price: 7500, duration: '120 Days' },
-    { id: 'p_ann', name: 'ANNUAL PREMIUM', price: 14000, duration: '365 Days' },
-    { id: 'p_day', name: '10 DAYS', price: 1000, duration: '10 Days' },
-  ];
-
-  const activePlans = deduplicatePackages(rawPlans);
-  const [selectedPlan, setSelectedPlan] = useState<any>(activePlans[0]);
 
   // Canonical Active Trainers Query for Personal Trainer Selection
   const [trainersList, setTrainersList] = useState<any[]>([]);
@@ -214,10 +165,8 @@ function AddMemberForm({ isOpen, onClose, initialBiometricId = '', biometricAlre
 
   const selectedTrainerObj = useMemo(() => {
     if (!selectedTrainerId) return null;
-    return trainersList.find(t => String(t.id || t.employeeId) === String(selectedTrainerId)) || null;
+    return trainersList.find(t => [t.employeeId, t.id].some((key: any) => key && String(key) === selectedTrainerId)) || null;
   }, [selectedTrainerId, trainersList]);
-
-  const hasPt = Boolean(selectedTrainerId);
 
   // Step 2: Personal & Health Details
   const [age, setAge] = useState('');
@@ -235,31 +184,6 @@ function AddMemberForm({ isOpen, onClose, initialBiometricId = '', biometricAlre
   const [isRefreshingBiometricId, setIsRefreshingBiometricId] = useState(false);
   const [enrollStatus, setEnrollStatus] = useState<'idle' | 'enrolling' | 'success' | 'failed'>('idle');
   const [enrollMsg, setEnrollMsg] = useState('');
-  const [enrollAfterSave, setEnrollAfterSave] = useState(false);
-
-  // Step 4: Membership Billing & Payment Section
-  const [invoiceDate, setInvoiceDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
-  const [startDate, setStartDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
-  const [expiryDate, setExpiryDate] = useState<string>('');
-  const [isExpiryManuallyEdited, setIsExpiryManuallyEdited] = useState(false);
-
-  const [originalAmount, setOriginalAmount] = useState<string>('3000');
-  const [discountType, setDiscountType] = useState<'amount' | 'percentage'>('amount');
-  const [discountValue, setDiscountValue] = useState<string>('0');
-  const [taxAmount, setTaxAmount] = useState<string>('0');
-  const [paymentMethod, setPaymentMethod] = useState<'Cash' | 'UPI' | 'Card' | 'NetBanking'>('UPI');
-  const [paymentStatus, setPaymentStatus] = useState<'paid' | 'partial' | 'pending'>('paid');
-  const [amountPaid, setAmountPaid] = useState<string>('3000');
-
-  // Step 5 (If PT Selected): PT Billing Details
-  const [ptDuration, setPtDuration] = useState('3 Months');
-  const [ptAmount, setPtAmount] = useState('6000');
-  const [ptDiscount, setPtDiscount] = useState('0');
-  const [ptTax, setPtTax] = useState('0');
-  const [ptPaymentMethod, setPtPaymentMethod] = useState<'Cash' | 'UPI' | 'Card' | 'NetBanking'>('UPI');
-  const [ptStartDate, setPtStartDate] = useState(new Date().toISOString().split('T')[0]);
-  const [ptExpiryDate, setPtExpiryDate] = useState('');
-  const [ptAmountPaid, setPtAmountPaid] = useState('6000');
 
   // Lock body scroll when modal is open
   useEffect(() => {
@@ -273,102 +197,10 @@ function AddMemberForm({ isOpen, onClose, initialBiometricId = '', biometricAlre
     };
   }, [isOpen]);
 
-  // Update default package pricing & auto-calculate expiry date when plan or start date changes
-  useEffect(() => {
-    if (selectedPlan) {
-      const pPrice = (Number(selectedPlan.price) || 3000).toString();
-      setOriginalAmount(pPrice);
-
-      if (!isExpiryManuallyEdited) {
-        const calculatedExp = membershipEngine.calculateMembershipExpiry(startDate, selectedPlan.duration || selectedPlan.name || '1 Month');
-        setExpiryDate(calculatedExp);
-      }
-    }
-  }, [selectedPlan, startDate, isExpiryManuallyEdited]);
-
-  // Calculate dynamic discount, tax, net payable and pending amounts
-  const basePriceNum = Number(originalAmount) || 0;
-  const discValNum = Number(discountValue) || 0;
-  const computedDiscAmt = discountType === 'percentage'
-    ? Math.min(basePriceNum, (basePriceNum * discValNum) / 100)
-    : Math.min(basePriceNum, discValNum);
-  const taxAmtNum = Number(taxAmount) || 0;
-  const finalPayableNum = Math.max(0, basePriceNum - computedDiscAmt + taxAmtNum);
-
-  // Sync amountPaid when paymentStatus or finalPayableNum changes
-  useEffect(() => {
-    if (paymentStatus === 'paid') {
-      setAmountPaid(finalPayableNum.toString());
-    } else if (paymentStatus === 'pending') {
-      setAmountPaid('0');
-    }
-  }, [paymentStatus, finalPayableNum]);
-
-  const paidAmtNum = paymentStatus === 'paid'
-    ? finalPayableNum
-    : (paymentStatus === 'pending' ? (amountPaid ? Number(amountPaid) : 0) : Number(amountPaid) || 0);
-  const pendingAmtNum = Math.max(0, finalPayableNum - paidAmtNum);
-
-  // Auto-calculate PT Expiry Date
-  useEffect(() => {
-    if (!ptStartDate) return;
-    const start = new Date(ptStartDate);
-    if (isNaN(start.getTime())) return;
-
-    const expiry = new Date(start);
-    if (ptDuration === '1 Month') {
-      expiry.setMonth(expiry.getMonth() + 1);
-      expiry.setDate(expiry.getDate() - 1);
-    } else if (ptDuration === '3 Months') {
-      expiry.setMonth(expiry.getMonth() + 3);
-      expiry.setDate(expiry.getDate() - 1);
-    } else if (ptDuration === '6 Months') {
-      expiry.setMonth(expiry.getMonth() + 6);
-      expiry.setDate(expiry.getDate() - 1);
-    } else if (ptDuration === '12 Months') {
-      expiry.setFullYear(expiry.getFullYear() + 1);
-      expiry.setDate(expiry.getDate() - 1);
-    }
-    setPtExpiryDate(expiry.toISOString().split('T')[0]);
-  }, [ptStartDate, ptDuration]);
-
-  // Update default PT price when duration changes
-  useEffect(() => {
-    let base = 6000;
-    if (ptDuration === '1 Month') base = 2500;
-    else if (ptDuration === '3 Months') base = 6000;
-    else if (ptDuration === '6 Months') base = 11000;
-    else if (ptDuration === '12 Months') base = 20000;
-    setPtAmount(base.toString());
-    const disc = Number(ptDiscount) || 0;
-    const tax = Number(ptTax) || 0;
-    const net = Math.max(0, base - disc + tax);
-    setPtAmountPaid(net.toString());
-  }, [ptDuration]);
-
-  // Update PT Amount Paid
-  useEffect(() => {
-    const amt = Number(ptAmount) || 0;
-    const disc = Number(ptDiscount) || 0;
-    const tax = Number(ptTax) || 0;
-    const net = Math.max(0, amt - disc + tax);
-    setPtAmountPaid(net.toString());
-  }, [ptAmount, ptDiscount, ptTax]);
-
-  // Final Invoices
-  const [createdInvoice, setCreatedInvoice] = useState<any | null>(null);
-  const [createdPtInvoice, setCreatedPtInvoice] = useState<any | null>(null);
-  const [createdMember, setCreatedMember] = useState<any | null>(null);
-
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Turns the camera off if the form is closed while it is running.
   useEffect(() => () => cameraStream?.getTracks().forEach((track) => track.stop()), [cameraStream]);
-
-  // Plans can arrive after the form has opened.
-  useEffect(() => {
-    if (!selectedPlan && activePlans.length > 0) setSelectedPlan(activePlans[0]);
-  }, [selectedPlan, activePlans]);
 
   // Auto-generate permanent sequential Biometric ID
   useEffect(() => {
@@ -380,9 +212,6 @@ function AddMemberForm({ isOpen, onClose, initialBiometricId = '', biometricAlre
         fetchNextBiometricId().then((nextId) => {
           if (active && nextId) setBiometricId(nextId);
         }).catch(() => {});
-      }
-      if (activePlans.length > 0 && !selectedPlan) {
-        setSelectedPlan(activePlans[0]);
       }
     }
     return () => { active = false; };
@@ -517,81 +346,9 @@ function AddMemberForm({ isOpen, onClose, initialBiometricId = '', biometricAlre
     return true;
   };
 
-  // Step 4 Membership & Billing Validation Trigger
-  const validateStep4 = () => {
-    if (!selectedPlan) {
-      toast.error('Please select a membership package');
-      return false;
-    }
-    if (!invoiceDate) {
-      toast.error('Invoice Date is required');
-      return false;
-    }
-    if (!startDate) {
-      toast.error('Membership Start Date is required');
-      return false;
-    }
-    if (!expiryDate) {
-      toast.error('Membership Expiry Date is required');
-      return false;
-    } else if (startDate && new Date(expiryDate) < new Date(startDate)) {
-      toast.error('Expiry date cannot be before start date');
-      return false;
-    }
-    if (discValNum < 0) {
-      toast.error('Discount value cannot be negative');
-      return false;
-    }
-    if (computedDiscAmt > basePriceNum) {
-      toast.error('Discount cannot exceed original package amount');
-      return false;
-    }
-    if (paidAmtNum > finalPayableNum) {
-      toast.error('Amount paid cannot exceed final payable amount');
-      return false;
-    }
-    if (paidAmtNum < 0) {
-      toast.error('Amount paid cannot be negative');
-      return false;
-    }
-    return true;
-  };
-
-  // PT Step Validation
-  const validatePtStep = () => {
-    const parseRes = ptStepSchema.safeParse({
-      ptAmount: Number(ptAmount) || 0,
-      ptDiscount: Number(ptDiscount) || 0,
-      ptTax: Number(ptTax) || 0,
-      ptStartDate,
-      ptExpiryDate,
-    });
-
-    if (!parseRes.success) {
-      const errors: Record<string, string> = {};
-      parseRes.error.issues.forEach((err) => {
-        if (err.path[0]) {
-          errors[err.path[0].toString()] = err.message;
-        }
-      });
-      setPtErrors(errors);
-      return false;
-    }
-
-    setPtErrors({});
-    return true;
-  };
-
   // Biometric Enrollment Trigger
   // The terminal can only enroll a saved member, so remember the choice and
   // start the scan right after the member is created.
-  const handleStartBiometricEnrollment = () => {
-    if (!validateBiometricId()) return;
-    setEnrollAfterSave(true);
-    toast.info('The fingerprint scan starts on the machine as soon as the member is saved.');
-    setStep(4);
-  };
-
   const enrollSavedMember = async (memberId: string, memberName: string) => {
     const id = `enroll-${memberId}`;
     toast.loading(`Ask ${memberName} to scan the same finger 3 times on the machine...`, { id });
@@ -649,45 +406,17 @@ function AddMemberForm({ isOpen, onClose, initialBiometricId = '', biometricAlre
       setStep(2);
       return;
     }
-
     if (step === 2) {
       if (!validateStep2()) {
         toast.error('Please fix the validation errors on Step 2');
         return;
       }
       setStep(3);
-      return;
-    }
-
-    if (step === 3) {
-      setStep(4);
-      return;
-    }
-
-    if (step === 4) {
-      if (!validateStep4()) {
-        return;
-      }
-      if (hasPt) {
-        setStep(5);
-      } else {
-        handleSubmitFinal();
-      }
-      return;
-    }
-
-    if (step === 5 && hasPt) {
-      if (!validatePtStep()) {
-        toast.error('Please review PT billing details');
-        return;
-      }
-      handleSubmitFinal();
-      return;
     }
   };
 
-  // Submit Final Member Creation
-  const handleSubmitFinal = async () => {
+  // Saves the member, then opens the same New Bill page that every other bill uses.
+  const handleSubmitFinal = async (enrollFinger: boolean) => {
     if (isSubmitting) return;
     if (!validateBiometricId()) {
       setStep(3);
@@ -701,56 +430,15 @@ function AddMemberForm({ isOpen, onClose, initialBiometricId = '', biometricAlre
       const normalizedPhone = cleanMobile.length === 12 && cleanMobile.startsWith('91') 
         ? cleanMobile.slice(2) 
         : cleanMobile.slice(-10);
-
       const normalizedEmail = (email || `${normalizedPhone}@alphagym.com`).toLowerCase().trim();
-
-      const todayStr = new Date().toISOString().split('T')[0];
-      const invDate = invoiceDate || todayStr;
-      const memStartDate = startDate || todayStr;
-      const planName = selectedPlan?.name || '1 Month';
-      const planDuration = selectedPlan?.duration || planName;
-      const expiryStr = expiryDate || membershipEngine.calculateMembershipExpiry(memStartDate, planDuration);
-
-      const computedStatus = membershipEngine.calculateMembershipStatus(expiryStr, memStartDate);
-
-      const memInvoiceNo = `INV-MEM-${Date.now().toString().slice(-6)}`;
-      const ptInvoiceNo = hasPt ? `INV-PT-${Date.now().toString().slice(-6)}` : '';
-      const onboardingUuid = `add_mem_${normalizedPhone}_${invDate}_${Math.floor(1000 + Math.random() * 9000)}`;
       const trnName = selectedTrainerObj?.name || (selectedTrainerId ? 'Assigned Trainer' : 'Unassigned');
 
-      const memberPayload: any = {
+      const resData: any = await addMember({
+        billLater: true,
         name: fullName.trim(),
         phone: normalizedPhone,
         email: normalizedEmail,
         photo: photoPreview || '',
-        plan: planName,
-        planId: selectedPlan?.id || selectedPlan?.name,
-        packageId: selectedPlan?.id || selectedPlan?.name,
-        packageName: planName,
-        price: basePriceNum,
-        originalAmount: basePriceNum,
-        packagePrice: basePriceNum,
-        discountType: discountType,
-        discountValue: discValNum,
-        discountAmount: computedDiscAmt,
-        discount: computedDiscAmt,
-        taxAmount: taxAmtNum,
-        tax: taxAmtNum,
-        netPayable: finalPayableNum,
-        amount: finalPayableNum,
-        amountPaid: paidAmtNum,
-        paid: paidAmtNum,
-        pendingAmount: pendingAmtNum,
-        outstandingBalance: pendingAmtNum,
-        invoiceDate: invDate,
-        joinDate: invDate,
-        startDate: memStartDate,
-        createdAt: new Date().toISOString(),
-        expiryDate: expiryStr,
-        status: computedStatus,
-        paymentStatus: paymentStatus === 'paid' ? 'paid' : (paidAmtNum > 0 ? 'partial' : 'pending'),
-        totalBilled: finalPayableNum,
-        totalPaid: paidAmtNum,
         biometricId: biometricId,
         deviceUserId: biometricId,
         fingerprintDeviceId: biometricAlreadyOnDevice ? (fingerprintDeviceId || 'dev_k90_main') : null,
@@ -759,159 +447,41 @@ function AddMemberForm({ isOpen, onClose, initialBiometricId = '', biometricAlre
         trainerName: trnName,
         gender,
         isRealTimeToday: true,
-        paymentMethod: paymentMethod,
-        idempotencyKey: onboardingUuid,
-        invoiceNumber: memInvoiceNo,
         age, height, weight, dob, maritalStatus,
         anniversaryDate: maritalStatus === 'married' ? anniversaryDate : null,
         emergencyContact, occupation, address
-      };
-
-      if (hasPt && selectedTrainerObj) {
-        const amtNum = Number(ptAmount) || 6000;
-        const discNum = Number(ptDiscount) || 0;
-        const taxNum = Number(ptTax) || 0;
-        const netNum = Math.max(0, amtNum - discNum + taxNum);
-        const pAmtPaid = Number(ptAmountPaid) || netNum;
-
-        memberPayload.ptBilling = {
-          enabled: true,
-          trainerId: selectedTrainerObj.id || selectedTrainerObj.employeeId,
-          trainerName: selectedTrainerObj.name,
-          trainerRole: selectedTrainerObj.role || 'Personal Trainer',
-          packageName: `Personal Training (${ptDuration})`,
-          duration: ptDuration,
-          originalAmount: amtNum,
-          packagePrice: amtNum,
-          discountAmount: discNum,
-          discount: discNum,
-          taxAmount: taxNum,
-          netPayable: netNum,
-          amount: netNum,
-          amountPaid: pAmtPaid,
-          paid: pAmtPaid,
-          paymentMethod: ptPaymentMethod,
-          startDate: ptStartDate,
-          expiryDate: ptExpiryDate,
-          invoiceNo: ptInvoiceNo,
-          status: 'ACTIVE'
-        };
-
-        memberPayload.pt = {
-          enabled: true,
-          trainerId: selectedTrainerObj.id || selectedTrainerObj.employeeId,
-          trainerName: selectedTrainerObj.name,
-          trainerRole: selectedTrainerObj.role || 'Personal Trainer',
-          trainerAvatar: selectedTrainerObj.photo || selectedTrainerObj.avatarUrl || '',
-          packageName: ptDuration,
-          duration: ptDuration,
-          amount: netNum,
-          startDate: ptStartDate,
-          expiryDate: ptExpiryDate,
-          invoiceNo: ptInvoiceNo,
-          status: 'ACTIVE'
-        };
-      }
-
-      const resData: any = await addMember(memberPayload);
-
-      const createdMem = resData || memberPayload;
+      } as any);
 
       const createdId = resData?.member?.id || resData?.id;
-      if (enrollAfterSave && !biometricAlreadyOnDevice && createdId) {
+      if (enrollFinger && !biometricAlreadyOnDevice && createdId) {
         void enrollSavedMember(createdId, resData?.member?.name || resData?.name || 'the member');
       }
-      setEnrollAfterSave(false);
-      const memInv = resData?.invoice || {
-        invoiceNumber: memInvoiceNo,
-        invoiceType: 'MEMBERSHIP',
-        billingType: 'MEMBERSHIP',
-        packageName: planName,
-        plan: planName,
-        originalAmount: basePriceNum,
-        packagePrice: basePriceNum,
-        discountType: discountType,
-        discountValue: discValNum,
-        discountAmount: computedDiscAmt,
-        discount: computedDiscAmt,
-        taxAmount: taxAmtNum,
-        tax: taxAmtNum,
-        netPayable: finalPayableNum,
-        amount: finalPayableNum,
-        amountPaid: paidAmtNum,
-        paid: paidAmtNum,
-        pendingAmount: pendingAmtNum,
-        method: paymentMethod,
-        paymentMethod: paymentMethod,
-        status: paymentStatus === 'paid' ? 'paid' : (paidAmtNum > 0 ? 'partial' : 'pending'),
-        date: invDate,
-        invoiceDate: invDate,
-        startDate: memStartDate,
-        expiryDate: expiryStr
-      };
+      onClose();
 
-      setCreatedMember(createdMem);
-      setCreatedInvoice(memInv);
-
-      if (hasPt && selectedTrainerObj) {
-        const amtNum = Number(ptAmount) || 6000;
-        const discNum = Number(ptDiscount) || 0;
-        const taxNum = Number(ptTax) || 0;
-        const netNum = Math.max(0, amtNum - discNum + taxNum);
-        const pAmtPaid = Number(ptAmountPaid) || netNum;
-
-        const ptInv = resData?.ptInvoice || {
-          invoiceNumber: ptInvoiceNo,
-          invoiceType: 'PT',
-          billingType: 'PT',
-          packageName: `Personal Training (${ptDuration})`,
-          plan: `PT - ${ptDuration}`,
-          originalAmount: amtNum,
-          packagePrice: amtNum,
-          discountAmount: discNum,
-          discount: discNum,
-          taxAmount: taxNum,
-          tax: taxNum,
-          netPayable: netNum,
-          amount: netNum,
-          amountPaid: pAmtPaid,
-          paid: pAmtPaid,
-          pendingAmount: Math.max(0, netNum - pAmtPaid),
-          method: ptPaymentMethod,
-          paymentMethod: ptPaymentMethod,
-          status: pAmtPaid >= netNum ? 'paid' : 'partial',
-          date: invDate,
-          invoiceDate: invDate,
-          startDate: ptStartDate,
-          expiryDate: ptExpiryDate
-        };
-        setCreatedPtInvoice(ptInv);
+      // A server that has not updated yet makes its own bill; a second one must not be made.
+      if (resData?.invoice) {
+        toast.info(`${fullName.trim()} added. A bill was made with it, check it on the member profile.`);
+        return;
       }
-
-      await fetchPayments();
-
-      // Advance step to receipt screen
-      setStep(hasPt ? 6 : 5);
-      toast.success(`Member onboarding complete for ${fullName.trim()}!`);
+      toast.success(`${fullName.trim()} added. Now make the bill.`);
+      const query = new URLSearchParams({ mode: 'new', id: String(createdId) });
+      if (selectedTrainerObj) {
+        query.set('trainer', String(selectedTrainerObj.employeeId || selectedTrainerObj.id || ''));
+        query.set('trainerName', String(selectedTrainerObj.name || ''));
+      }
+      if (window.location.pathname.startsWith('/desk')) query.set('from', 'desk');
+      router.push(`/dashboard/billing/create?${query}`);
     } catch (err: any) {
       console.error('Member creation failed:', err);
-      setBackendError(err.message || 'Failed to create member record. Please try again.');
-      toast.error(err.message || 'Failed to complete member onboarding.');
+      const message = err?.response?.data?.error || err?.message || 'Failed to create member record. Please try again.';
+      setBackendError(message);
+      toast.error(message);
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handlePrintReceipt = () => {
-    window.print();
-  };
-
   const handleAttemptClose = () => {
-    const finalStepIndex = hasPt ? 6 : 5;
-    if (step === finalStepIndex) {
-      onClose();
-      return;
-    }
     if (fullName || mobile || email || photoPreview) {
       setShowDiscardConfirm(true);
     } else {
@@ -921,7 +491,7 @@ function AddMemberForm({ isOpen, onClose, initialBiometricId = '', biometricAlre
 
   if (!isOpen || typeof document === 'undefined') return null;
 
-  const totalStepCount = hasPt ? 6 : 5;
+  const totalStepCount = 3;
 
   return createPortal((
     <AnimatePresence>
@@ -972,12 +542,9 @@ function AddMemberForm({ isOpen, onClose, initialBiometricId = '', biometricAlre
                 Step {step} of {totalStepCount}
               </span>
               <span className="text-[11px] font-bold text-slate-500">
-                {step === 1 && 'Profile & Plan'}
+                {step === 1 && 'Profile'}
                 {step === 2 && 'Health & Personal'}
                 {step === 3 && 'Biometrics'}
-                {step === 4 && 'Membership Payment'}
-                {step === 5 && (hasPt ? 'PT Billing' : 'Invoice & Print')}
-                {step === 6 && 'Invoice & Print'}
               </span>
             </div>
 
@@ -992,11 +559,9 @@ function AddMemberForm({ isOpen, onClose, initialBiometricId = '', biometricAlre
               </div>
 
               {[
-                { s: 1, l: 'Profile & Plan' },
+                { s: 1, l: 'Profile' },
                 { s: 2, l: 'Health & Personal' },
-                { s: 3, l: 'Biometrics' },
-                { s: 4, l: 'Payment' },
-                ...(hasPt ? [{ s: 5, l: 'PT Billing' }, { s: 6, l: 'Invoice' }] : [{ s: 5, l: 'Invoice' }])
+                { s: 3, l: 'Biometrics' }
               ].map((st) => {
                 const isPassed = step > st.s;
                 const isCurrent = step === st.s;
@@ -1125,7 +690,7 @@ function AddMemberForm({ isOpen, onClose, initialBiometricId = '', biometricAlre
                   <div className="md:col-span-2 space-y-4">
                     <div className="bg-slate-50 p-5 rounded-2xl border border-slate-200/80 mb-2">
                       <h4 className="text-xs font-black uppercase text-slate-700 tracking-wider">Demographic Profile Information</h4>
-                      <p className="text-[11px] text-slate-500 font-medium mt-0.5">Basic member bio details. Membership & Billing details are configured in Step 4.</p>
+                      <p className="text-[11px] text-slate-500 font-medium mt-0.5">Basic member bio details. The bill is made on the New Bill page after saving.</p>
                     </div>
 
                     {/* Full Name & Gender */}
@@ -1486,24 +1051,21 @@ function AddMemberForm({ isOpen, onClose, initialBiometricId = '', biometricAlre
                   <div className="pt-2 flex items-center justify-center gap-3">
                     <button
                       type="button"
-                      onClick={biometricAlreadyOnDevice ? () => setStep(4) : handleStartBiometricEnrollment}
-                      disabled={enrollStatus === 'enrolling'}
-                      className="px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl text-xs font-black transition-all shadow-md border-none cursor-pointer inline-flex items-center gap-2"
+                      onClick={() => handleSubmitFinal(!biometricAlreadyOnDevice)}
+                      disabled={isSubmitting || enrollStatus === 'enrolling'}
+                      className="px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl text-xs font-black transition-all shadow-md border-none cursor-pointer inline-flex items-center gap-2 disabled:opacity-60"
                     >
                       <Fingerprint size={16} />
-                      <span>{biometricAlreadyOnDevice ? 'LINK EXISTING ID & CONTINUE' : 'ENROLL AFTER SAVE'}</span>
+                      <span>{isSubmitting ? 'SAVING...' : biometricAlreadyOnDevice ? 'LINK ID & MAKE BILL' : 'ENROLL FINGER & MAKE BILL'}</span>
                     </button>
 
                     {!biometricAlreadyOnDevice && <button
                       type="button"
-                      onClick={() => {
-                        setEnrollAfterSave(false);
-                        toast.info('Fingerprint enrollment skipped. You can enroll later from Gate Control.');
-                        setStep(4);
-                      }}
-                      className="px-5 py-3 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-2xl text-xs font-black transition-all border-none cursor-pointer inline-flex items-center gap-1.5"
+                      onClick={() => handleSubmitFinal(false)}
+                      disabled={isSubmitting}
+                      className="px-5 py-3 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-2xl text-xs font-black transition-all border-none cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-60"
                     >
-                      <span>SKIP FOR NOW</span>
+                      <span>SKIP FINGER, MAKE BILL</span>
                       <ChevronRight size={14} />
                     </button>}
                   </div>
@@ -1517,525 +1079,13 @@ function AddMemberForm({ isOpen, onClose, initialBiometricId = '', biometricAlre
               </motion.div>
             )}
 
-            {/* ── STEP 4: Membership Package, Billing & Payment ── */}
-            {step === 4 && (
-              <motion.div 
-                initial={{ opacity: 0, x: 15 }} 
-                animate={{ opacity: 1, x: 0 }} 
-                exit={{ opacity: 0, x: -15 }}
-                className="max-w-3xl mx-auto space-y-6"
-              >
-                <div className="text-center mb-2">
-                  <span className="px-3 py-1 bg-blue-50 border border-blue-200 text-blue-700 text-[10px] font-extrabold uppercase tracking-widest rounded-full inline-block mb-1">
-                    Step 4 of {totalStepCount}
-                  </span>
-                  <h3 className="text-xl font-black text-slate-900 tracking-tight">Membership Package & Billing Details</h3>
-                  <p className="text-xs text-slate-500">Configure membership duration, invoice date, discounts, and payment settlement</p>
-                </div>
-
-                {/* ── SECTION 1: MEMBERSHIP PACKAGE & DATES ── */}
-                <div className="bg-slate-50 p-6 rounded-3xl border border-slate-200/80 space-y-4">
-                  <h4 className="text-xs font-black uppercase tracking-wider text-slate-700">1. Select Membership Package</h4>
-
-                  {/* Package Cards Selector Grid */}
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                    {activePlans.map((p: any) => {
-                      const isSelected = selectedPlan?.name === p.name || selectedPlan?.id === p.id;
-                      return (
-                        <div 
-                          key={p.id || p.name}
-                          onClick={() => {
-                            setSelectedPlan(p);
-                          }}
-                          className={`p-3.5 rounded-2xl border-2 cursor-pointer transition-all ${
-                            isSelected 
-                              ? 'bg-blue-50 border-blue-600 text-blue-900 shadow-md ring-2 ring-blue-600/20' 
-                              : 'bg-white border-slate-200 hover:border-slate-300 text-slate-700 hover:bg-slate-100'
-                          }`}
-                        >
-                          <div className="flex justify-between items-start">
-                            <span className="text-xs font-black uppercase">{p.name}</span>
-                          </div>
-                          <div className="text-sm font-mono font-black text-blue-700 mt-1">
-                            ₹{(p.price || 0).toLocaleString('en-IN')}
-                          </div>
-                          <div className="flex justify-between items-center mt-2">
-                            <span className="text-[10px] text-slate-500 font-bold">{p.duration || '30 Days'} Validity</span>
-                            {isSelected && (
-                              <span className="text-[9px] font-black uppercase bg-blue-600 text-white px-2 py-0.5 rounded-full">
-                                ✓ Active
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {/* Dates Configuration Grid: Invoice Date, Start Date, Expiry Date */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-                    <div>
-                      <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1">
-                        Invoice Date *
-                      </label>
-                      <input 
-                        type="date"
-                        value={invoiceDate}
-                        onChange={(e) => setInvoiceDate(e.target.value)}
-                        className="w-full h-11 bg-white border border-slate-300 rounded-xl px-3 text-xs font-bold text-slate-900 focus:outline-none focus:border-blue-600 cursor-pointer"
-                      />
-                      <span className="text-[9px] text-slate-400 font-bold mt-1 block">Date invoice is generated</span>
-                    </div>
-
-                    <div>
-                      <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1">
-                        Membership Start Date *
-                      </label>
-                      <input 
-                        type="date"
-                        value={startDate}
-                        onChange={(e) => setStartDate(e.target.value)}
-                        className="w-full h-11 bg-white border border-slate-300 rounded-xl px-3 text-xs font-bold text-slate-900 focus:outline-none focus:border-blue-600 cursor-pointer"
-                      />
-                      <span className="text-[9px] text-slate-400 font-bold mt-1 block">Date access begins</span>
-                    </div>
-
-                    <div>
-                      <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1">
-                        Membership Expiry Date *
-                      </label>
-                      <input 
-                        type="date"
-                        value={expiryDate}
-                        onChange={(e) => {
-                          setExpiryDate(e.target.value);
-                          setIsExpiryManuallyEdited(true);
-                        }}
-                        className="w-full h-11 bg-white border border-slate-300 rounded-xl px-3 text-xs font-bold text-slate-900 focus:outline-none focus:border-blue-600 cursor-pointer"
-                      />
-                      <span className="text-[9px] text-slate-400 font-bold mt-1 block">
-                        {isExpiryManuallyEdited ? 'Manually modified' : 'Auto-calculated'}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* ── SECTION 2: BILLING & PAYMENT CALCULATIONS ── */}
-                <div className="bg-slate-50 p-6 rounded-3xl border border-slate-200/80 space-y-4">
-                  <h4 className="text-xs font-black uppercase tracking-wider text-slate-700">2. Billing & Discount Calculation</h4>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {/* Original Package Price (LOCKED to configured package catalog) */}
-                    <div>
-                      <div className="flex justify-between items-center mb-1">
-                        <label className="text-[10px] font-black uppercase tracking-wider text-slate-500">
-                          Original Package Amount (₹)
-                        </label>
-                        <span className="inline-flex items-center gap-1 text-[9px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
-                          <Lock size={10} /> Locked to Catalog
-                        </span>
-                      </div>
-                      <div className="relative">
-                        <input 
-                          type="number"
-                          value={originalAmount}
-                          readOnly
-                          tabIndex={-1}
-                          onKeyDown={(e) => e.preventDefault()}
-                          onPaste={(e) => e.preventDefault()}
-                          className="w-full h-11 bg-slate-100/90 border border-slate-300 rounded-xl px-4 font-mono font-black text-xs text-slate-700 cursor-not-allowed select-none focus:outline-none"
-                          title="Package amount is authoritative from the package catalog and cannot be manually modified."
-                        />
-                      </div>
-                      <span className="text-[9px] text-slate-400 font-bold mt-1 block">
-                        Authoritative price from catalog (use Discount to adjust net payable)
-                      </span>
-                    </div>
-
-                    {/* Discount Type & Value */}
-                    <div>
-                      <div className="flex justify-between items-center mb-1">
-                        <label className="text-[10px] font-black uppercase tracking-wider text-slate-500">Discount</label>
-                        <div className="flex bg-slate-200/70 p-0.5 rounded-lg gap-0.5">
-                          <button
-                            type="button"
-                            onClick={() => setDiscountType('amount')}
-                            className={`px-2 py-0.5 text-[9px] font-black rounded-md transition-all border-none cursor-pointer ${
-                              discountType === 'amount' ? 'bg-blue-600 text-white' : 'bg-transparent text-slate-600'
-                            }`}
-                          >
-                            ₹ Amount
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDiscountType('percentage')}
-                            className={`px-2 py-0.5 text-[9px] font-black rounded-md transition-all border-none cursor-pointer ${
-                              discountType === 'percentage' ? 'bg-blue-600 text-white' : 'bg-transparent text-slate-600'
-                            }`}
-                          >
-                            % Percent
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="relative">
-                        <input 
-                          type="number"
-                          min="0"
-                          value={discountValue}
-                          onChange={(e) => setDiscountValue(e.target.value)}
-                          placeholder={discountType === 'percentage' ? 'e.g. 10' : 'e.g. 500'}
-                          className="w-full h-11 bg-white border border-slate-300 rounded-xl px-4 font-mono font-bold text-xs text-slate-900 focus:outline-none focus:border-blue-600"
-                        />
-                      </div>
-                      <span className="text-[9px] font-bold text-slate-500 mt-1 block">
-                        Discount Applied: - ₹{computedDiscAmt.toLocaleString('en-IN')} {discountType === 'percentage' ? `(${discValNum}%)` : ''}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {/* Tax / GST */}
-                    <div>
-                      <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1">Tax / GST (₹)</label>
-                      <input 
-                        type="number"
-                        min="0"
-                        value={taxAmount}
-                        onChange={(e) => setTaxAmount(e.target.value)}
-                        placeholder="0"
-                        className="w-full h-11 bg-white border border-slate-300 rounded-xl px-4 font-mono font-bold text-xs text-slate-900 focus:outline-none focus:border-blue-600"
-                      />
-                    </div>
-
-                    {/* Final Net Payable */}
-                    <div>
-                      <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1">Final Payable Amount (₹)</label>
-                      <div className="w-full h-11 bg-blue-50 border border-blue-300 rounded-xl px-4 font-mono font-black text-sm text-blue-700 flex items-center justify-between">
-                        <span>₹{finalPayableNum.toLocaleString('en-IN')}</span>
-                        <span className="text-[9px] font-black uppercase tracking-widest text-blue-600 bg-blue-100 px-2 py-0.5 rounded-md">Calculated Net</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* ── SECTION 3: PAYMENT METHOD & STATUS ── */}
-                  <div className="pt-2 border-t border-slate-200/80">
-                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 mb-3">3. Payment Settlement</h4>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                      {/* Payment Method */}
-                      <div>
-                        <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1">Payment Method *</label>
-                        <select
-                          value={paymentMethod}
-                          onChange={(e) => setPaymentMethod(e.target.value as any)}
-                          className="w-full h-11 bg-white border border-slate-300 rounded-xl px-3 text-xs font-bold text-slate-900 focus:outline-none focus:border-blue-600 cursor-pointer"
-                        >
-                          <option value="UPI">UPI</option>
-                          <option value="Cash">Cash</option>
-                          <option value="Card">Card</option>
-                          <option value="NetBanking">Net Banking</option>
-                        </select>
-                      </div>
-
-                      {/* Payment Status */}
-                      <div>
-                        <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1">Payment Status *</label>
-                        <select
-                          value={paymentStatus}
-                          onChange={(e) => setPaymentStatus(e.target.value as any)}
-                          className="w-full h-11 bg-white border border-slate-300 rounded-xl px-3 text-xs font-bold text-slate-900 focus:outline-none focus:border-blue-600 cursor-pointer"
-                        >
-                          <option value="paid">Paid (Fully Paid)</option>
-                          <option value="partial">Partial Payment</option>
-                          <option value="pending">Pending (Unpaid)</option>
-                        </select>
-                      </div>
-
-                      {/* Amount Paid */}
-                      <div>
-                        <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1">Amount Paid (₹)</label>
-                        <input 
-                          type="number"
-                          min="0"
-                          max={finalPayableNum}
-                          value={amountPaid}
-                          disabled={paymentStatus === 'paid'}
-                          onChange={(e) => setAmountPaid(e.target.value)}
-                          className={`w-full h-11 border rounded-xl px-4 font-mono font-bold text-xs text-slate-900 focus:outline-none ${
-                            paymentStatus === 'paid' ? 'bg-slate-100 border-slate-300 text-slate-500' : 'bg-white border-slate-300 focus:border-blue-600'
-                          }`}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex justify-between items-center mt-3 pt-2 border-t border-slate-200 text-xs font-bold text-slate-600">
-                      <span>Pending Balance: <strong className="font-mono text-red-600">₹{pendingAmtNum.toLocaleString('en-IN')}</strong></span>
-                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${
-                        paymentStatus === 'paid' ? 'bg-emerald-100 text-emerald-800' : paymentStatus === 'partial' ? 'bg-amber-100 text-amber-800' : 'bg-red-100 text-red-800'
-                      }`}>
-                        Status: {paymentStatus.toUpperCase()}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* ── LIVE INVOICE SUMMARY PREVIEW BOX ── */}
-                <div className="bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 text-white p-5 rounded-3xl border border-slate-800 shadow-xl space-y-4">
-                  <div className="flex justify-between items-center border-b border-white/10 pb-3">
-                    <div>
-                      <span className="text-[10px] font-black uppercase tracking-widest text-blue-400">Live Billing Summary</span>
-                      <h4 className="text-sm font-black text-white">{selectedPlan?.name || '1 MONTH'}</h4>
-                    </div>
-                    <span className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full ${
-                      paymentStatus === 'paid' ? 'bg-emerald-500 text-white' : paymentStatus === 'partial' ? 'bg-amber-500 text-white' : 'bg-red-500 text-white'
-                    }`}>
-                      {paymentStatus.toUpperCase()}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                    <div>
-                      <span className="text-[9px] uppercase tracking-wider text-slate-400 block">Invoice Date</span>
-                      <span className="font-mono font-bold text-slate-200">{invoiceDate}</span>
-                    </div>
-                    <div>
-                      <span className="text-[9px] uppercase tracking-wider text-slate-400 block">Start Date</span>
-                      <span className="font-mono font-bold text-slate-200">{startDate}</span>
-                    </div>
-                    <div>
-                      <span className="text-[9px] uppercase tracking-wider text-slate-400 block">Expiry Date</span>
-                      <span className="font-mono font-bold text-slate-200">{expiryDate}</span>
-                    </div>
-                    <div>
-                      <span className="text-[9px] uppercase tracking-wider text-slate-400 block">Method</span>
-                      <span className="font-bold text-slate-200">{paymentMethod}</span>
-                    </div>
-                  </div>
-
-                  <div className="pt-2 border-t border-white/10 flex flex-wrap justify-between items-center gap-2 text-xs">
-                    <div className="flex gap-4">
-                      <span>Package: <strong className="font-mono">₹{basePriceNum.toLocaleString('en-IN')}</strong></span>
-                      <span>Discount: <strong className="font-mono text-emerald-400">-₹{computedDiscAmt.toLocaleString('en-IN')}</strong></span>
-                      {taxAmtNum > 0 && <span>Tax: <strong className="font-mono">₹{taxAmtNum.toLocaleString('en-IN')}</strong></span>}
-                    </div>
-
-                    <div className="text-right">
-                      <span className="text-[10px] uppercase text-slate-400 block">Final Payable</span>
-                      <span className="text-lg font-mono font-black text-emerald-400">
-                        ₹{finalPayableNum.toLocaleString('en-IN')}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-              </motion.div>
-            )}
-
-            {/* ── STEP 5 (PT BILLING — ONLY IF TRAINER SELECTED) ── */}
-            {step === 5 && hasPt && (
-              <motion.div 
-                initial={{ opacity: 0, x: 15 }} 
-                animate={{ opacity: 1, x: 0 }} 
-                exit={{ opacity: 0, x: -15 }}
-                className="max-w-xl mx-auto space-y-6"
-              >
-                <div className="text-center mb-2">
-                  <span className="px-3 py-1 bg-blue-50 border border-blue-200 text-blue-700 text-[10px] font-extrabold uppercase tracking-widest rounded-full inline-block mb-1">
-                    Step 5 of 6
-                  </span>
-                  <h3 className="text-xl font-black text-slate-900 tracking-tight">Personal Training Billing</h3>
-                  <p className="text-xs text-slate-500">Configure separate PT package duration, price, and payment terms</p>
-                </div>
-
-                <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white p-5 rounded-3xl border border-blue-800 shadow-md flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-2xl bg-blue-500/20 border border-blue-400/30 flex items-center justify-center text-blue-300 shrink-0">
-                      <Dumbbell size={24} />
-                    </div>
-                    <div>
-                      <span className="text-[10px] font-black uppercase tracking-wider text-blue-300 block">Assigned Personal Trainer</span>
-                      <h4 className="text-base font-black text-white">{selectedTrainerObj?.name || 'Assigned Trainer'}</h4>
-                      <span className="text-[10px] text-slate-300 font-bold">{selectedTrainerObj?.role || 'Fitness Trainer'}</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="bg-slate-50 p-6 rounded-3xl border border-slate-200/80 space-y-4 text-left">
-                  <div>
-                    <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1.5">PT Duration *</label>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      {['1 Month', '3 Months', '6 Months', '12 Months'].map((dur) => (
-                        <button
-                          key={dur}
-                          type="button"
-                          onClick={() => setPtDuration(dur)}
-                          className={`py-2.5 px-2 rounded-xl text-xs font-black transition-all border cursor-pointer ${
-                            ptDuration === dur
-                              ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                          }`}
-                        >
-                          {dur}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1">PT Start Date *</label>
-                      <input 
-                        type="date"
-                        value={ptStartDate}
-                        onChange={(e) => setPtStartDate(e.target.value)}
-                        className="w-full h-11 bg-white border border-slate-300 rounded-xl px-4 text-xs font-bold text-slate-900 focus:outline-none focus:border-blue-600 cursor-pointer"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1">PT Expiry Date (Auto)</label>
-                      <input 
-                        type="date"
-                        value={ptExpiryDate}
-                        onChange={(e) => setPtExpiryDate(e.target.value)}
-                        className="w-full h-11 bg-white border border-slate-300 rounded-xl px-4 text-xs font-bold text-slate-900 focus:outline-none focus:border-blue-600 cursor-pointer"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-3">
-                    <div>
-                      <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1">Price (₹)</label>
-                      <input 
-                        type="number"
-                        min="0"
-                        value={ptAmount}
-                        onChange={(e) => setPtAmount(e.target.value)}
-                        className="w-full h-11 bg-white border border-slate-300 rounded-xl px-3 font-mono font-bold text-xs text-slate-900 focus:outline-none"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1">Discount (₹)</label>
-                      <input 
-                        type="number"
-                        min="0"
-                        value={ptDiscount}
-                        onChange={(e) => setPtDiscount(e.target.value)}
-                        className="w-full h-11 bg-white border border-slate-300 rounded-xl px-3 font-mono font-bold text-xs text-slate-900 focus:outline-none"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1">Tax (₹)</label>
-                      <input 
-                        type="number"
-                        min="0"
-                        value={ptTax}
-                        onChange={(e) => setPtTax(e.target.value)}
-                        className="w-full h-11 bg-white border border-slate-300 rounded-xl px-3 font-mono font-bold text-xs text-slate-900 focus:outline-none"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1">Net PT Amount (₹)</label>
-                      <input 
-                        type="number"
-                        readOnly
-                        value={ptAmountPaid}
-                        className="w-full h-11 bg-slate-100 border border-slate-300 rounded-xl px-4 font-mono font-black text-xs text-blue-700"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1">Payment Mode *</label>
-                      <select
-                        value={ptPaymentMethod}
-                        onChange={(e) => setPtPaymentMethod(e.target.value as any)}
-                        className="w-full h-11 bg-white border border-slate-300 rounded-xl px-4 text-xs font-bold text-slate-900 focus:outline-none focus:border-blue-600 cursor-pointer"
-                      >
-                        <option value="UPI">UPI</option>
-                        <option value="Cash">Cash</option>
-                        <option value="Card">Card</option>
-                        <option value="NetBanking">Net Banking</option>
-                      </select>
-                    </div>
-                  </div>
-                </div>
-              </motion.div>
-            )}
-
-            {/* ── STEP 5/6: INVOICE RECEIPT & PRINT ── */}
-            {((step === 5 && !hasPt) || (step === 6 && hasPt)) && createdInvoice && (
-              <motion.div 
-                initial={{ opacity: 0, scale: 0.95 }} 
-                animate={{ opacity: 1, scale: 1 }} 
-                className="max-w-3xl mx-auto space-y-6 text-center"
-              >
-                <div className="w-16 h-16 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto shadow-md">
-                  <CheckCircle2 size={36} />
-                </div>
-
-                <div>
-                  <span className="px-3 py-1 bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-extrabold uppercase tracking-widest rounded-full inline-block mb-1">
-                    Onboarding Complete 🎉
-                  </span>
-                  <h3 className="text-2xl font-black text-slate-900 tracking-tight">Member Registered & Invoices Generated!</h3>
-                  <p className="text-xs text-slate-500 mt-1">
-                    Member profile is now active. You can print the official receipt or complete onboarding.
-                  </p>
-                </div>
-
-                <div className="bg-slate-50 p-4 rounded-3xl border border-slate-200 text-left">
-                  <OfficialInvoiceReceipt 
-                    invoice={createdInvoice}
-                    member={createdMember}
-                  />
-
-                  {createdPtInvoice && (
-                    <div className="mt-4 pt-4 border-t border-slate-200">
-                      <h4 className="text-xs font-black text-blue-700 uppercase tracking-wider mb-2">Personal Training Invoice</h4>
-                      <OfficialInvoiceReceipt 
-                        invoice={createdPtInvoice}
-                        member={createdMember}
-                      />
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex justify-center gap-3">
-                  <button
-                    type="button"
-                    onClick={handlePrintReceipt}
-                    className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl text-xs font-black transition-all shadow-md border-none cursor-pointer flex items-center gap-2"
-                  >
-                    <Printer size={16} /> Print Invoices
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="px-6 py-3 bg-slate-900 hover:bg-black text-white rounded-2xl text-xs font-black transition-all border-none cursor-pointer"
-                  >
-                    Close & Finish
-                  </button>
-                </div>
-              </motion.div>
-            )}
-
-            {backendError && (
-              <div className="mt-4 p-3 bg-red-50 border border-red-200 rounded-2xl text-red-700 text-xs font-bold flex items-center gap-2">
-                <AlertCircle size={16} className="shrink-0" />
-                <span>{backendError}</span>
-              </div>
-            )}
-
           </div>
 
+          {backendError && (
+            <div className="px-6 sm:px-8 py-2 bg-red-50 text-red-600 text-xs font-bold border-t border-red-200">{backendError}</div>
+          )}
+
           {/* Sticky Footer Controls */}
-          {((step < 5 && !hasPt) || (step < 6 && hasPt)) && (
             <div className="px-6 sm:px-8 py-4 bg-slate-50 border-t border-slate-200 flex justify-between items-center shrink-0">
               <button
                 type="button"
@@ -2048,21 +1098,17 @@ function AddMemberForm({ isOpen, onClose, initialBiometricId = '', biometricAlre
                 <ArrowLeft size={14} /> {step === 1 ? 'Cancel' : 'Back'}
               </button>
 
-              <button
-                type="button"
-                onClick={handleNextStep}
-                disabled={isSubmitting}
-                className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-black transition-all shadow-md border-none cursor-pointer flex items-center gap-2 active:scale-95 disabled:opacity-50"
-              >
-                <span>
-                  {step === 4 && !hasPt ? (isSubmitting ? 'Creating Member...' : 'Create Member ✓') : ''}
-                  {step === 5 && hasPt ? (isSubmitting ? 'Creating Member...' : 'Create Member & Bills ✓') : ''}
-                  {((step < 4 && !hasPt) || (step < 5 && hasPt)) ? 'Next Step' : ''}
-                </span>
-                <ArrowRight size={14} />
-              </button>
+              {step < 3 && (
+                <button
+                  type="button"
+                  onClick={handleNextStep}
+                  className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-black transition-all shadow-md border-none cursor-pointer flex items-center gap-2 active:scale-95"
+                >
+                  <span>Next Step</span>
+                  <ArrowRight size={14} />
+                </button>
+              )}
             </div>
-          )}
 
         </motion.div>
       </div>
