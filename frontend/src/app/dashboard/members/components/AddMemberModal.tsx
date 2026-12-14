@@ -13,6 +13,7 @@ import toast from '@/lib/toast';
 import { useGymStore } from '@/store';
 import OfficialInvoiceReceipt from '@/app/dashboard/components/OfficialInvoiceReceipt';
 import API from '@/services/api';
+import { shrinkPhoto } from '@/lib/avatar';
 import { membershipEngine } from '@/lib/engines/membershipEngine';
 import { db } from '@/lib/firebase';
 import { collection, query, onSnapshot } from 'firebase/firestore';
@@ -396,7 +397,7 @@ export default function AddMemberModal({ isOpen, onClose, initialBiometricId = '
 
     const reader = new FileReader();
     reader.onload = () => {
-      setPhotoPreview(reader.result as string);
+      shrinkPhoto(reader.result as string).then(setPhotoPreview);
     };
     reader.readAsDataURL(file);
   };
@@ -440,7 +441,7 @@ export default function AddMemberModal({ isOpen, onClose, initialBiometricId = '
       const startY = (video.videoHeight - size) / 2;
       ctx.drawImage(video, startX, startY, size, size, 0, 0, size, size);
       const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
-      setPhotoPreview(dataUrl);
+      shrinkPhoto(dataUrl).then(setPhotoPreview);
       setPhotoError(null);
       stopCameraCapture();
       toast.success('Photo captured successfully!');

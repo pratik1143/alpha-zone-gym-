@@ -29,7 +29,7 @@ export default function DeskPage() {
   return isAuthenticated && user ? <Desk /> : <SignIn />;
 }
 
-const LOGO = <img src="/gym_logo.png" alt="Alpha Zone Gym" className="h-full w-full scale-110 object-cover" />;
+const LOGO = <img src="/gym_logo_small.png" alt="Alpha Zone Gym" className="h-full w-full scale-110 object-cover" />;
 
 function SignIn() {
   const { login, isLoading } = useAuthStore();

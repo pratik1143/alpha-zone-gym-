@@ -9,8 +9,10 @@
  *    - Gender missing/unknown -> Generic Fallback Avatar
  */
 
-export const MALE_DEFAULT_AVATAR = 'https://png.pngtree.com/png-clipart/20250116/original/pngtree-smiling-professional-avatar-png-image_20142973.png';
-export const FEMALE_DEFAULT_AVATAR = 'https://static.vecteezy.com/system/resources/previews/028/597/534/original/young-cartoon-female-avatar-student-character-wearing-eyeglasses-file-no-background-ai-generated-png.png';
+// Small drawings served by this site. They show for everyone without a photo, so
+// they must be tiny: the earlier ones were 1-1.6 MB each from other websites.
+export const MALE_DEFAULT_AVATAR = '/avatar-male.svg';
+export const FEMALE_DEFAULT_AVATAR = '/avatar-female.svg';
 export const GENERIC_DEFAULT_AVATAR = MALE_DEFAULT_AVATAR;
 
 export function resolveAvatarUrl(entity: any): string {
@@ -32,7 +34,7 @@ export function resolveAvatarUrl(entity: any): string {
     photo && 
     typeof photo === 'string' && 
     photo.trim().length > 5 && 
-    !photo.includes('dicebear.com')
+    !/dicebear\.com|pngtree\.com|vecteezy\.com/.test(photo)
   ) {
     return photo.trim();
   }
@@ -50,6 +52,32 @@ export function resolveAvatarUrl(entity: any): string {
 
   // 3. Fallback if gender is unspecified
   return GENERIC_DEFAULT_AVATAR;
+}
+
+/**
+ * Makes a picked or captured photo small before it is saved. Photos are stored
+ * inside the member record, so a large one slows every list that loads members.
+ */
+export function shrinkPhoto(dataUrl: string, max = 400): Promise<string> {
+  return new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => {
+      const scale = Math.min(1, max / Math.max(image.width, image.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(image.width * scale);
+      canvas.height = Math.round(image.height * scale);
+      const context = canvas.getContext('2d');
+      if (!context) return resolve(dataUrl);
+      // JPEG has no transparency; without this a transparent PNG turns black.
+      context.fillStyle = '#fff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const small = canvas.toDataURL('image/jpeg', 0.82);
+      resolve(small.length < dataUrl.length ? small : dataUrl);
+    };
+    image.onerror = () => resolve(dataUrl);
+    image.src = dataUrl;
+  });
 }
 
 /**

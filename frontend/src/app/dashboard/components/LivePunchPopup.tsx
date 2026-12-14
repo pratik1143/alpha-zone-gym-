@@ -101,7 +101,7 @@ export default function LivePunchPopup({ onPunch }: { onPunch?: () => void }) {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={resolveAvatarUrl(punch)}
-          onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/gym_logo.png'; }}
+          onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/gym_logo_small.png'; }}
           alt={punch.memberName}
           width={96}
           height={96}

@@ -26,7 +26,7 @@ export function Avatar({ person, size = 44 }: { person: Person; size?: number })
   return (
     <img
       src={resolveAvatarUrl(person)}
-      onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/gym_logo.png'; }}
+      onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/gym_logo_small.png'; }}
       alt=""
       loading="lazy"
       width={size}

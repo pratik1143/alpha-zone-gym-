@@ -274,7 +274,7 @@ export default function DashboardLayout({
           <div className="px-1 flex items-center justify-start border-b border-slate-100 pb-4">
             <Link href="/dashboard/overview" className="flex items-center gap-2.5 group no-underline">
               <img 
-                src="/gymlogo.png" 
+                src="/gymlogo_small.png" 
                 alt="Alpha Zone Logo" 
                 className="h-10 w-10 object-contain shrink-0 rounded-full shadow-xs group-hover:scale-105 transition-transform" 
               />
@@ -365,7 +365,7 @@ export default function DashboardLayout({
             style={{ paddingTop: 'max(env(safe-area-inset-top, 0px), 12px)' }}
           >
             <Link href="/dashboard/overview" className="flex items-center gap-2 cursor-pointer no-underline">
-              <img src="/gymlogo.png" alt="Alpha Zone Gym" className="crm-mobile-logo h-9 w-9 object-contain rounded-full shrink-0" />
+              <img src="/gymlogo_small.png" alt="Alpha Zone Gym" className="crm-mobile-logo h-9 w-9 object-contain rounded-full shrink-0" />
               <span className="font-rowdies font-extrabold text-sm text-slate-900 tracking-tight uppercase leading-none">
                 Alpha <span className="text-[#0b5cbe]">CRM</span>
               </span>
