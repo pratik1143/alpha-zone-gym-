@@ -232,15 +232,15 @@ function Desk() {
   return (
     <div className="min-h-screen bg-gradient-to-b from-blue-50/70 via-white to-white text-slate-900">
       <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
-          <div className="h-12 w-12 shrink-0 overflow-hidden rounded-2xl bg-black shadow-md">{LOGO}</div>
+        <div className="mx-auto flex max-w-5xl items-center gap-2 px-3 py-3 sm:gap-3 sm:px-4">
+          <div className="h-11 w-11 shrink-0 overflow-hidden rounded-2xl bg-black shadow-md sm:h-12 sm:w-12">{LOGO}</div>
           <div className="min-w-0 flex-1">
-            <div className="truncate text-lg font-black leading-tight tracking-tight">ALPHA ZONE <span className="text-blue-600">GYM</span></div>
+            <div className="truncate text-[15px] font-black leading-tight tracking-tight sm:text-lg">ALPHA ZONE <span className="text-blue-600">GYM</span></div>
             <div className="text-[11px] font-bold uppercase tracking-[.18em] text-slate-400">Front Desk</div>
           </div>
-          <button type="button" onClick={() => show('machine')} className={`flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold ${online ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-amber-200 bg-amber-50 text-amber-700'}`}>
+          <button type="button" onClick={() => show('machine')} aria-label={online ? 'Machine online' : 'Machine offline'} className={`flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold ${online ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-amber-200 bg-amber-50 text-amber-700'}`}>
             <span className={`h-2 w-2 rounded-full ${online ? 'animate-pulse bg-emerald-500' : 'bg-amber-500'}`} />
-            <span className="hidden sm:inline">Machine </span>{online === null ? 'checking…' : online ? 'online' : 'offline'}
+            <span className="hidden sm:inline">Machine {online === null ? 'checking…' : online ? 'online' : 'offline'}</span>
           </button>
           <Link href="/dashboard/overview" title="Full CRM" className="rounded-xl border border-slate-200 p-2.5 text-slate-500 hover:text-blue-600"><LayoutGrid className="h-4 w-4" /></Link>
           <button type="button" onClick={() => logout()} title="Sign out" className="cursor-pointer rounded-xl border border-slate-200 p-2.5 text-slate-500 hover:text-rose-600"><LogOut className="h-4 w-4" /></button>
