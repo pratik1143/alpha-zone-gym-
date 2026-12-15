@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect, useCallback, memo, useRef } from 'react';
+import { isPtMember } from '@/lib/ptMember';
 import { createPortal } from 'react-dom';
 import {
   Search, Filter, MoreHorizontal, Phone, MessageSquare, MapPin, Edit,
@@ -39,17 +40,6 @@ const getDynamicStatus = (m: any) => {
   return 'active';
 };
 
-const isPtMember = (member: any) => {
-  const planName = String(member?.packageName || member?.plan || '').toLowerCase();
-  const hasPtPlan = /\bpt\b|personal\s*training/.test(planName);
-  const hasPtObject = (value: any) => value && typeof value === 'object' && value.enabled !== false;
-  return member?.isPt === true
-    || hasPtObject(member?.ptMembership)
-    || hasPtObject(member?.pt)
-    || member?.ptBilling?.enabled === true
-    || (Array.isArray(member?.ptHistory) && member.ptHistory.length > 0)
-    || hasPtPlan;
-};
 
 // Newest member first.
 const compareMembersByNumber = (a: any, b: any) =>

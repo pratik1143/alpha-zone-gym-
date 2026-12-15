@@ -8,6 +8,7 @@ import toast from '@/lib/toast';
 import { dayOf, fingerOf, membershipOf, pinOf, recentAt, runMachineCommand, type MachineUser, type Membership, type Person, type Tone } from './data';
 import { Avatar, Badge, BUTTON, CARD, Empty, INPUT, PRIMARY, SOFT } from './ui';
 import { memberLabel, memberNumber } from '@/lib/memberNumber';
+import { isPtMember, ptExpiryOf } from '@/lib/ptMember';
 
 const LOOK: Record<Membership, { label: string; tone: Tone }> = {
   active: { label: 'Active', tone: 'green' },
@@ -105,8 +106,14 @@ export default function PeopleView({ kind, people, machine, present, filter, onF
           const finger = fingerOf(person, machine);
           const state = LOOK[membershipOf(person)];
           const frozen = membershipOf(person) === 'frozen';
+          const pt = !staff && isPtMember(person);
+          const ptEnds = pt ? ptExpiryOf(person) : '';
           return (
-            <li key={person.id} className="flex flex-col gap-3 px-4 py-4 transition hover:bg-slate-50/70 lg:flex-row lg:items-center">
+            <li
+              key={person.id}
+              className={`flex flex-col gap-3 px-4 py-4 transition lg:flex-row lg:items-center ${pt ? 'bg-amber-50/70 hover:bg-amber-100/70' : 'hover:bg-slate-50/70'}`}
+              style={pt ? { boxShadow: 'inset 4px 0 0 #f59e0b' } : undefined}
+            >
               <div className="flex min-w-0 flex-1 items-center gap-3">
                 <Avatar person={person} size={48} />
                 <div className="min-w-0">
@@ -115,6 +122,7 @@ export default function PeopleView({ kind, people, machine, present, filter, onF
                     {[staff ? '' : memberLabel(person), person.phone, staff ? person.role : person.plan, pinOf(person) ? `Machine ID ${pinOf(person)}` : ''].filter(Boolean).join(' · ')}
                   </div>
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    {pt ? <Badge tone="amber">PT member{ptEnds ? ` · till ${ptEnds}` : ''}</Badge> : null}
                     {recentAt(person) && dayOf(recentAt(person)) === today ? <Badge tone="blue">New today</Badge> : null}
                     {staff
                       ? <Badge tone={present.has(person.id) ? 'green' : 'gray'}>{present.has(person.id) ? 'Present today' : 'Absent'}</Badge>
