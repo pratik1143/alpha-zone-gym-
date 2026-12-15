@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { User } from 'lucide-react';
 import { getInitials, getRandomColor } from '@/lib/utils';
-import { resolveAvatarUrl, MALE_DEFAULT_AVATAR, FEMALE_DEFAULT_AVATAR, GENERIC_DEFAULT_AVATAR } from '@/lib/avatar';
+import { fastAvatarUrl, originalAvatarUrl, resolveAvatarUrl, MALE_DEFAULT_AVATAR, FEMALE_DEFAULT_AVATAR, GENERIC_DEFAULT_AVATAR } from '@/lib/avatar';
 
 export interface MemberAvatarProps {
   member?: any;
@@ -45,6 +45,12 @@ export default function MemberAvatar({
   }, [member, src, resolvedGender]);
 
   const handleError = () => {
+    // The resizer may be unavailable: try the original photo once before the default drawing.
+    const original = originalAvatarUrl(currentSrc);
+    if (original !== currentSrc) {
+      setCurrentSrc(original);
+      return;
+    }
     // If the image failed and it wasn't already the default avatar, fallback to gender avatar
     if (currentSrc !== MALE_DEFAULT_AVATAR && currentSrc !== FEMALE_DEFAULT_AVATAR) {
       const g = String(resolvedGender || '').trim().toLowerCase();
@@ -61,8 +67,11 @@ export default function MemberAvatar({
   if (!hasError && currentSrc) {
     return (
       <img
-        src={currentSrc}
+        src={fastAvatarUrl(currentSrc, size)}
         alt={resolvedName}
+        width={size}
+        height={size}
+        decoding="async"
         className={`${className} bg-slate-100 object-cover`}
         onError={handleError}
         loading="lazy"

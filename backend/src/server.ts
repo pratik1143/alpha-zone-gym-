@@ -1,4 +1,5 @@
 import express from 'express';
+import compression from 'compression';
 import cors from 'cors';
 import path from 'path';
 import * as dotenv from 'dotenv';
@@ -25,6 +26,9 @@ app.use(cors({
   methods: ['GET', 'POST', 'PUT', 'DELETE'],
   allowedHeaders: ['Content-Type', 'Authorization']
 }));
+
+// Compress responses: the members list is several MB of JSON and shrinks about 10x.
+app.use(compression());
 
 // Body parsing middleware (50mb limit for batch excel migration)
 app.use(express.json({ limit: '50mb' }));

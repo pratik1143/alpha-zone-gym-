@@ -7,7 +7,18 @@ import { getNextAvailableBiometricId, isDeviceBiometricIdInUse, isValidDeviceBio
 export const getMembers = async (req: Request, res: Response) => {
   try {
     const list = await db.getMembers();
-    res.json(list);
+    // A photo kept inside the record is saved under up to five names. Send it once;
+    // the app reads any of them, so this makes the list several MB smaller.
+    const slim = list.map((m: any) => {
+      const own = m?.photoUrl;
+      if (typeof own !== 'string' || !own.startsWith('data:')) return m;
+      const copy = { ...m };
+      for (const key of ['avatar', 'avatarUrl', 'photo', 'profilePhotoUrl']) {
+        if (copy[key] === own) delete copy[key];
+      }
+      return copy;
+    });
+    res.json(slim);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }

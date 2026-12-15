@@ -102,3 +102,25 @@ export function normalizeStatus(statusRaw: any): AccountStatus {
   }
   return 'Active';
 }
+
+
+/**
+ * Member photos from the old software's server are big and slow. Our own CDN
+ * resizes them once and keeps them, so a list of 25 faces loads in a blink.
+ * Anything else (our own drawings, inline photos) is returned unchanged.
+ */
+export function fastAvatarUrl(url: string, size = 48): string {
+  if (!/^https?:\/\/app2023\.13designstreet\.com\//.test(url)) return url;
+  const width = size <= 48 ? 96 : size <= 64 ? 128 : 256;
+  return `/_next/image?url=${encodeURIComponent(url)}&w=${width}&q=75`;
+}
+
+/** The original address behind a fastAvatarUrl, used when the resizer is unavailable. */
+export function originalAvatarUrl(url: string): string {
+  if (!url.startsWith('/_next/image?')) return url;
+  try {
+    return new URL(url, 'http://x').searchParams.get('url') || url;
+  } catch {
+    return url;
+  }
+}

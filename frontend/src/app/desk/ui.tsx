@@ -1,7 +1,7 @@
 'use client';
 
 /* eslint-disable @next/next/no-img-element */
-import { resolveAvatarUrl } from '@/lib/avatar';
+import { fastAvatarUrl, originalAvatarUrl, resolveAvatarUrl } from '@/lib/avatar';
 import type { Person, Tone } from './data';
 
 export const INPUT = 'w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-900 outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100';
@@ -25,8 +25,14 @@ export function Badge({ tone, children }: { tone: Tone; children: React.ReactNod
 export function Avatar({ person, size = 44 }: { person: Person; size?: number }) {
   return (
     <img
-      src={resolveAvatarUrl(person)}
-      onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/gym_logo_small.png'; }}
+      src={fastAvatarUrl(resolveAvatarUrl(person), size)}
+      decoding="async"
+      onError={(e) => {
+        const original = originalAvatarUrl(e.currentTarget.getAttribute('src') || '');
+        if (original !== e.currentTarget.getAttribute('src')) { e.currentTarget.src = original; return; }
+        e.currentTarget.onerror = null;
+        e.currentTarget.src = '/gym_logo_small.png';
+      }}
       alt=""
       loading="lazy"
       width={size}
