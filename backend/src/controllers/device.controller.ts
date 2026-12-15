@@ -673,11 +673,23 @@ export const getEnrollmentCommandStatus = async (req: Request, res: Response) =>
 export const queueMachineCommand = async (req: Request, res: Response) => {
   try {
     const command = String(req.body.command || '');
-    if (!['reboot', 'read_users'].includes(command)) return res.status(400).json({ error: 'Unknown machine command' });
+    if (!['reboot', 'read_users', 'move_user'].includes(command)) return res.status(400).json({ error: 'Unknown machine command' });
     if (!isFirebaseInitialized || !admin) return res.status(503).json({ error: 'Firebase not initialized' });
-    const docId = `${command}_${Date.now()}`;
+    const extra: Record<string, any> = {};
+    if (command === 'move_user') {
+      const fromPin = String(req.body.fromPin || '').trim();
+      const toPin = String(req.body.biometricId || '').trim();
+      if (!/^\d{1,5}$/.test(fromPin) || !/^\d{1,5}$/.test(toPin) || fromPin === toPin) {
+        return res.status(400).json({ error: 'fromPin and biometricId must be different device IDs' });
+      }
+      extra.fromPin = fromPin;
+      extra.biometricId = Number(toPin);
+      extra.memberName = String(req.body.memberName || '').slice(0, 40);
+      extra.removeOld = req.body.removeOld === true;
+    }
+    const docId = `${command}_${Date.now()}${command === 'move_user' ? '_' + extra.fromPin : ''}`;
     await admin.firestore().collection('biometric_enrollment').doc(docId).set({
-      docId, command, status: 'pending', message: 'Queued...',
+      ...extra, docId, command, status: 'pending', message: 'Queued...',
       requestedBy: (req as any).user?.email || (req as any).user?.uid || '',
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
       updatedAt: admin.firestore.FieldValue.serverTimestamp()
