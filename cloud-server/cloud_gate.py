@@ -353,6 +353,32 @@ class Bridge:
         self.publish_users([pin])
         self.log(f'ID {pin} unblocked.')
 
+    def move_user(self, old, new, name, remove_old=False):
+        """Puts a person's saved fingerprints under a new ID. The old ID stays unless remove_old is set,
+        and is removed only after the new one is fully written."""
+        if not old or not new or old == new:
+            raise RuntimeError('Old and new IDs are both required and must differ.')
+        if old in self.state.blocked or new in self.state.blocked:
+            raise RuntimeError('One of these IDs is blocked; unblock it first.')
+        with self.access_lock:
+            saved = dict(self.state.templates.get(old, {}))
+            if old not in self.state.users and not saved:
+                raise RuntimeError(f'ID {old} is not known to the server. Read users from the machine first.')
+            if self.state.templates.get(new):
+                raise RuntimeError(f'ID {new} already has a fingerprint; nothing was changed.')
+            self.put_user(new, name or self.state.users.get(old, {}).get('name'))
+            for fid, item in saved.items():
+                self.run(f"DATA UPDATE FINGERTMP PIN={new}\tFID={fid}\tSize={item['size']}"
+                         f"\tValid={item['valid']}\tTMP={item['tmp']}")
+            with self.state.lock:
+                if saved:
+                    self.state.templates[new] = {fid: dict(item) for fid, item in saved.items()}
+            self.state.save()
+        self.publish_users([new])
+        self.log(f'ID {old} copied to ID {new} ({clean(name)}), {len(saved)} fingerprint(s).')
+        if remove_old:
+            self.delete(old)
+
     def delete(self, pin):
         pin = valid_pin(pin)
         if not pin:
@@ -565,6 +591,9 @@ class Bridge:
                              f"\tValid={item['valid']}\tTMP={item['tmp']}")
                 self.publish_users([pin])
                 push('success', f'{name} sent to the machine' + (' with fingerprint.' if saved else '. No saved fingerprint: enroll one.'))
+            elif command == 'move_user':
+                self.move_user(valid_pin(data.get('fromPin')), pin, name, bool(data.get('removeOld')))
+                push('success', f'{name} moved from ID {data.get("fromPin")} to ID {pin}.')
             else:
                 push('failed', f'Unsupported command: {command}')
         except Exception as error:
