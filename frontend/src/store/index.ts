@@ -26,12 +26,41 @@ interface AuthStore {
   logout: () => Promise<void>;
 }
 
+// Portal session lasts 12 hours from the moment of sign-in, then the owner must sign in again.
+const SESSION_MAX_MS = 12 * 60 * 60 * 1000;
+const LOGIN_AT_KEY = 'alpha_zone_login_at';
+
+const markLoginTime = () => {
+  try { localStorage.setItem(LOGIN_AT_KEY, String(Date.now())); } catch {}
+};
+
+const isSessionExpired = (): boolean => {
+  try {
+    const raw = localStorage.getItem(LOGIN_AT_KEY);
+    if (!raw) {
+      // Session that started before this rule existed: count 12 hours from now.
+      markLoginTime();
+      return false;
+    }
+    const at = Number(raw);
+    return !Number.isFinite(at) || Date.now() - at > SESSION_MAX_MS;
+  } catch {
+    return false;
+  }
+};
+
 const readStoredAuthUser = (): User | null => {
   if (typeof window === 'undefined') return null;
 
   try {
     const raw = localStorage.getItem('alpha_zone_user');
     if (!raw) return null;
+
+    if (isSessionExpired()) {
+      localStorage.removeItem('alpha_zone_user');
+      localStorage.removeItem(LOGIN_AT_KEY);
+      return null;
+    }
 
     const user = JSON.parse(raw) as User;
     // Local demo sessions have no Firebase ID token and cannot authorize
@@ -103,6 +132,7 @@ export const useAuthStore = create<AuthStore>((set) => ({
       // Step 1: Authenticate with Firebase for real accounts
       const userCredential = await signInWithEmailAndPassword(auth, credentials.email, credentials.password);
       const idToken = await userCredential.user.getIdToken();
+      markLoginTime();
 
       // Step 2: Send Firebase ID token to backend to get user profile
       try {
@@ -139,10 +169,25 @@ export const useAuthStore = create<AuthStore>((set) => ({
       console.warn('Firebase client signout failed:', fbErr);
     }
     localStorage.removeItem('alpha_zone_user');
+    localStorage.removeItem(LOGIN_AT_KEY);
     clearPersistedGymCache();
     set({ user: null, isAuthenticated: false });
   }
 }));
+
+// While the portal stays open, sign out automatically once the 12 hours are over.
+if (typeof window !== 'undefined') {
+  const enforceSessionLimit = () => {
+    const { isAuthenticated, logout } = useAuthStore.getState();
+    if (isAuthenticated && isSessionExpired()) {
+      logout().finally(() => { window.location.href = '/'; });
+    }
+  };
+  setInterval(enforceSessionLimit, 60 * 1000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') enforceSessionLimit();
+  });
+}
 
 // 2A. DEVICE STATUS STORE (isolated — updates here do NOT rerender member tables)
 interface DeviceStore {
