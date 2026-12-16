@@ -298,6 +298,7 @@ export default function DashboardLayout({
               { to: '/dashboard/follow-up', label: 'Follow Up', icon: AlertTriangle },
               { to: '/dashboard/attendance', label: 'Attendance', icon: Clock },
               { to: '/dashboard/billing', label: 'Billing', icon: CreditCard },
+              { to: '/dashboard/collection-report', label: 'Collection Report', icon: ClipboardList },
               { to: '/dashboard/automation/whatsapp', label: 'WhatsApp Automation', icon: MessageSquare },
               { to: '/dashboard/memberships', label: 'Memberships', icon: Award },
               { to: '/dashboard/settings', label: 'Settings', icon: Settings }

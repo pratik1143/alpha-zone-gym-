@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { db } from '@/lib/firebase';
 import { collection, doc, getDocs, query, where } from 'firebase/firestore';
-import { useGymStore } from '@/store';
+import { useGymStore, useAuthStore } from '@/store';
 import API from '@/services/api';
 import { membershipEngine } from '@/lib/engines/membershipEngine';
 import toast from '@/lib/toast';
@@ -616,6 +616,7 @@ function UniversalBillingTerminalContent() {
       updatedAt: new Date().toISOString(),
       isHistorical: false,
       imported: false,
+      createdByName: useAuthStore.getState().user?.name || '',
       notes: isPtBill
         ? `Personal Training package ${selectedPackage?.name} from ${startDate} to ${calculatedExpiryDate}`
         : isRenew
