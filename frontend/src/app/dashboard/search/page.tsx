@@ -199,7 +199,7 @@ function SearchPageContent() {
           </div>
           <h3 className="text-base font-bold text-slate-800">No results found for "{searchTerm}"</h3>
           <p className="text-xs text-slate-500 leading-relaxed">
-            Try searching by: <strong>Full Name</strong>, <strong>10-digit Phone Number</strong>, <strong>Member ID</strong> (e.g. AZ-2026-0012), <strong>Employee ID</strong> (EMP-10011), <strong>Biometric ID</strong> (#10011), or <strong>Enquiry ID</strong> (ENQ-2054).
+            Try searching by: <strong>Full Name</strong>, <strong>10-digit Phone Number</strong>, <strong>Member ID</strong> (e.g. 579), <strong>Employee ID</strong> (EMP-10011), <strong>Biometric ID</strong> (#10011), or <strong>Enquiry ID</strong> (ENQ-2054).
           </p>
         </div>
       ) : (

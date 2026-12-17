@@ -230,7 +230,7 @@ export default function UniversalSearchBar() {
                   <div className="grid grid-cols-2 gap-1 text-[10.5px]">
                     <span>• Full or partial Name</span>
                     <span>• 10-digit Phone Number</span>
-                    <span>• Member ID (AZ-2026-...)</span>
+                    <span>• Member ID (e.g. 579)</span>
                     <span>• Employee ID (EMP-10011)</span>
                     <span>• Biometric ID (#10011)</span>
                     <span>• Enquiry ID (ENQ-2054)</span>

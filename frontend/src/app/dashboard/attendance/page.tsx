@@ -434,7 +434,7 @@ export default function BiometricAttendancePage() {
 
   // ══ Manual Check-in Handler ═══════════════════════════════════════════════
   const candidatePool = useMemo(() => {
-    const mPool = members.map(m => ({ ...m, isStaff: false, typeLabel: 'Member', idVal: m.memberId || m.id }));
+    const mPool = members.map(m => ({ ...m, isStaff: false, typeLabel: 'Member', idVal: m.biometricId || m.clientId || m.memberId || m.id, altId: m.memberId }));
     const ePool = employees.map(e => ({ ...e, isStaff: true, typeLabel: e.role || 'Staff', idVal: e.employeeId || e.id }));
     return [...mPool, ...ePool];
   }, [members, employees]);
@@ -444,7 +444,7 @@ export default function BiometricAttendancePage() {
     const q = manualSearch.toLowerCase().trim();
     return candidatePool.filter(c => 
       c.name?.toLowerCase().includes(q) || 
-      String(c.idVal).toLowerCase().includes(q) || 
+      String(c.idVal).toLowerCase().includes(q) || String((c as any).altId || '').toLowerCase().includes(q) || 
       c.phone?.includes(q) || 
       String(c.biometricId || '').includes(q)
     ).slice(0, 5);

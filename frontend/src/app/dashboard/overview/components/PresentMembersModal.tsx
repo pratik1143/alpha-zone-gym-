@@ -67,7 +67,7 @@ export default function PresentMembersModal({ isOpen, onClose, attendanceLogs, m
         seenMembers.set(memberIdKey, {
           logId: log.id || `log_${Math.random()}`,
           memberId: matchedMember?.id || log.memberId || '',
-          memberCode: matchedMember?.memberId || log.memberCode || `AZ-2026-${log.biometricId || '0000'}`,
+          memberCode: String(matchedMember?.biometricId || matchedMember?.clientId || log.biometricId || matchedMember?.memberId || log.memberCode || ''),
           name: matchedMember?.name || log.memberName || 'Athlete',
           avatarUrl: matchedMember?.photo || matchedMember?.avatarUrl || matchedMember?.avatar || log.avatarUrl || '',
           phone: matchedMember?.phone || log.phone || '',

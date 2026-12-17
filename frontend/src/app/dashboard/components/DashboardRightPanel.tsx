@@ -170,7 +170,7 @@ export default function DashboardRightPanel({
                     />
                     <div className="text-left leading-tight">
                       <div className="text-[10px] font-black text-slate-800">{safeName}</div>
-                      <div className="text-[8px] text-slate-400 font-bold">{log.memberCode || 'AZ-2026-0000'}</div>
+                      <div className="text-[8px] text-slate-400 font-bold">{String(log.biometricId || log.memberCode || '').replace(/^AZ-/, '') || '-'}</div>
                     </div>
                   </div>
                   <div className="text-right leading-none shrink-0">
