@@ -20,7 +20,7 @@ const LOOK: Record<Membership, { label: string; tone: Tone }> = {
 };
 
 const FILTERS = [
-  ['all', 'All'], ['active', 'Active'], ['expiring', 'Expiring'], ['expired', 'Expired'], ['frozen', 'Frozen'], ['nofinger', 'No finger'],
+  ['all', 'All'], ['active', 'Active'], ['expiring', 'Expiring'], ['expired', 'Expired'], ['frozen', 'Frozen'], ['upcoming', 'Not started'], ['nofinger', 'No finger'],
 ] as const;
 
 export default function PeopleView({ kind, people, machine, present, filter, onFilter, enrolling, onEnroll, onFreeze, onAdd, onHistory, onChanged }: {
