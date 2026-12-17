@@ -124,7 +124,7 @@ const followUpFormSchema = z.object({
   memberId: z.string().min(1, 'Please select a member'),
   reason: z.string().min(2, 'Reason must be at least 2 characters'),
   date: z.string().min(1, 'Date is required'),
-  time: z.string().min(1, 'Time is required'),
+  time: z.string().optional(),
   priority: z.enum(['Low', 'Medium', 'High', 'Urgent'], { message: 'Select priority' })
 });
 
@@ -2891,7 +2891,9 @@ function AddFollowUpWizardForm({
 
     setIsSubmitting(true);
     try {
-      const ts = new Date(`${date}T${time}:00+05:30`).getTime() || Date.now();
+      // Time is optional: with no time given the follow-up is set for 10:00 that day.
+      const timeToUse = time || '10:00';
+      const ts = new Date(`${date}T${timeToUse}:00+05:30`).getTime() || Date.now();
       const operationId = `fol_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
 
       let followUpType = 'General';
@@ -2919,7 +2921,7 @@ function AddFollowUpWizardForm({
         assignedTo,
         dueDate: date,
         scheduledDate: date,
-        scheduledTime: time,
+        scheduledTime: timeToUse,
         scheduledTimestamp: ts,
         status: 'Pending' as const,
         type: followUpType,
@@ -3014,11 +3016,11 @@ function AddFollowUpWizardForm({
         </div>
         <div>
           <label className="text-xs font-bold text-slate-700 mb-1.5 block">
-            Time <span className="text-blue-600">*</span>
+            Time <span className="text-slate-400 font-semibold">(optional)</span>
           </label>
-          <input 
-            type="time" 
-            value={time} 
+          <input
+            type="time"
+            value={time}
             onChange={e => { setTime(e.target.value); if (formErrors.time) setFormErrors(prev => ({ ...prev, time: '' })); }} 
             className={`w-full bg-slate-50 border ${formErrors.time ? 'border-red-500' : 'border-slate-200'} rounded-xl px-3 py-2 text-xs font-bold text-slate-800 outline-none focus:border-blue-600 cursor-pointer`}
           />

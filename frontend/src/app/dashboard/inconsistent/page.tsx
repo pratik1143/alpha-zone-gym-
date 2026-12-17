@@ -871,7 +871,7 @@ export default function InconsistentAttendancePage() {
                 </div>
 
                 <div>
-                  <label className="block text-[10px] text-slate-500 uppercase tracking-wider mb-1 font-bold">Follow-up Time *</label>
+                  <label className="block text-[10px] text-slate-500 uppercase tracking-wider mb-1 font-bold">Follow-up Time (optional)</label>
                   <input 
                     type="time"
                     value={followupTime}

@@ -35,6 +35,9 @@ export const ENQUIRY_PLANS = [
 // Available Sources
 export const ENQUIRY_SOURCES = [
   'Walk-in',
+  'Telephonic',
+  'Social Media',
+  'JustDial',
   'Instagram',
   'Facebook',
   'Google Ad',

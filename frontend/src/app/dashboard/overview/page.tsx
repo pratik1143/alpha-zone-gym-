@@ -395,8 +395,8 @@ export default function OverviewCommandCenter() {
         notes: folTitle,
         dueDate: folDate,
         scheduledDate: folDate,
-        scheduledTime: folTime,
-        scheduledTimestamp: new Date(`${folDate}T${folTime}`).getTime() || Date.now(),
+        scheduledTime: folTime || '10:00',
+        scheduledTimestamp: new Date(`${folDate}T${folTime || '10:00'}`).getTime() || Date.now(),
         priority: folPriority,
         type: followUpType,
         source: 'manual',
@@ -1093,7 +1093,7 @@ export default function OverviewCommandCenter() {
                   </div>
                   <div>
                     <label className="text-xs font-bold text-slate-600 block mb-1">Time</label>
-                    <input type="time" required value={folTime} onChange={e => setFolTime(e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-bold text-slate-800 outline-none focus:border-blue-600 cursor-pointer" />
+                    <input type="time" value={folTime} onChange={e => setFolTime(e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-bold text-slate-800 outline-none focus:border-blue-600 cursor-pointer" />
                   </div>
                 </div>
 

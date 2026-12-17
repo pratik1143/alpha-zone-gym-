@@ -79,6 +79,8 @@ export default function EnquiryGodLevelHub() {
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
+  // Only the first rows are drawn; typing in a form re-draws the page, so a short list keeps it instant.
+  const [visibleCount, setVisibleCount] = useState(50);
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [staffFilter, setStaffFilter] = useState<string>('All');
   const [priorityFilter, setPriorityFilter] = useState<string>('All');
@@ -959,7 +961,7 @@ export default function EnquiryGodLevelHub() {
               <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm font-semibold text-slate-500">
                 No matching enquiries. Try changing your search or filters.
               </div>
-            ) : filteredEnquiries.map((enq) => {
+            ) : filteredEnquiries.slice(0, visibleCount).map((enq) => {
               const cleanDate = (enq.nextFollowUpDate || enq.nextFollowUp || '').split('T')[0];
               const isDueToday = cleanDate === todayStr;
               const isTaskOverdue = isOverdueInIndia(cleanDate);
@@ -1075,7 +1077,7 @@ export default function EnquiryGodLevelHub() {
                         </td>
                       </tr>
                     ) : (
-                      filteredEnquiries.map((enq) => {
+                      filteredEnquiries.slice(0, visibleCount).map((enq) => {
                         const isSelected = selectedEnquiry?.id === enq.id;
                         const cleanDate = (enq.nextFollowUpDate || enq.nextFollowUp || '').split('T')[0];
                         const isDueToday = cleanDate === todayStr;
@@ -1219,6 +1221,18 @@ export default function EnquiryGodLevelHub() {
                   </tbody>
                 </table>
               </div>
+              {filteredEnquiries.length > visibleCount && (
+                <div className="flex items-center justify-center gap-3 border-t border-slate-100 py-4 text-xs font-bold text-slate-500">
+                  <span>Showing {Math.min(visibleCount, filteredEnquiries.length)} of {filteredEnquiries.length}</span>
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount(c => c + 100)}
+                    className="rounded-xl bg-[#0b5cbe] px-4 py-2 text-white font-extrabold hover:bg-blue-700 cursor-pointer border-none"
+                  >
+                    Show more
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             /* Kanban Board Mode */
@@ -1931,7 +1945,7 @@ export default function EnquiryGodLevelHub() {
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
-              className="bg-white rounded-3xl p-6 lg:p-7 max-w-lg w-full shadow-2xl border border-slate-200 space-y-5"
+              className="bg-white rounded-3xl p-6 lg:p-8 max-w-3xl w-full max-h-[94vh] overflow-y-auto shadow-2xl border border-slate-200 space-y-5"
             >
               {/* Modal Header */}
               <div className="flex items-center justify-between pb-4 border-b border-slate-100">
@@ -1940,10 +1954,10 @@ export default function EnquiryGodLevelHub() {
                     <UserPlus size={20} />
                   </div>
                   <div>
-                    <h3 className="text-base font-extrabold text-slate-900 leading-tight">
+                    <h3 className="text-xl font-extrabold text-slate-900 leading-tight">
                       New Enquiry Lead
                     </h3>
-                    <p className="text-xs text-slate-400 font-medium mt-0.5">
+                    <p className="text-base text-slate-400 font-medium mt-0.5">
                       Create and schedule a new enquiry follow-up.
                     </p>
                   </div>
@@ -1957,7 +1971,7 @@ export default function EnquiryGodLevelHub() {
                 </button>
               </div>
 
-              <form onSubmit={handleCreateEnquiry} className="space-y-4 text-xs text-left">
+              <form onSubmit={handleCreateEnquiry} className="space-y-5 text-base text-left">
                 {/* 1. Name Row (First Name * & Last Name) */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
@@ -1985,10 +1999,10 @@ export default function EnquiryGodLevelHub() {
                           : touched.firstName && !formErrors.firstName && firstName.trim()
                           ? 'border-emerald-400 focus:border-emerald-500'
                           : 'border-slate-200 focus:border-[#0b5cbe]'
-                      } rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-800 outline-none transition-colors`}
+                      } rounded-xl px-3.5 py-3.5 text-base font-semibold text-slate-800 outline-none transition-colors`}
                     />
                     {touched.firstName && formErrors.firstName && (
-                      <p className="text-[10.5px] text-rose-600 font-bold mt-1 flex items-center gap-1">
+                      <p className="text-sm text-rose-600 font-bold mt-1 flex items-center gap-1">
                         <AlertCircle size={11} className="shrink-0" />
                         <span>{formErrors.firstName}</span>
                       </p>
@@ -2018,10 +2032,10 @@ export default function EnquiryGodLevelHub() {
                         touched.lastName && formErrors.lastName 
                           ? 'border-rose-400 focus:border-rose-500 bg-rose-50/20' 
                           : 'border-slate-200 focus:border-[#0b5cbe]'
-                      } rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-800 outline-none transition-colors`}
+                      } rounded-xl px-3.5 py-3.5 text-base font-semibold text-slate-800 outline-none transition-colors`}
                     />
                     {touched.lastName && formErrors.lastName && (
-                      <p className="text-[10.5px] text-rose-600 font-bold mt-1 flex items-center gap-1">
+                      <p className="text-sm text-rose-600 font-bold mt-1 flex items-center gap-1">
                         <AlertCircle size={11} className="shrink-0" />
                         <span>{formErrors.lastName}</span>
                       </p>
@@ -2058,10 +2072,10 @@ export default function EnquiryGodLevelHub() {
                           : touched.contact && !formErrors.contact && contact.length === 10
                           ? 'border-emerald-400 focus:border-emerald-500'
                           : 'border-slate-200 focus:border-[#0b5cbe]'
-                      } rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-800 outline-none transition-colors`}
+                      } rounded-xl px-3.5 py-3.5 text-base font-semibold text-slate-800 outline-none transition-colors`}
                     />
                     {touched.contact && formErrors.contact && (
-                      <p className="text-[10.5px] text-rose-600 font-bold mt-1 flex items-center gap-1">
+                      <p className="text-sm text-rose-600 font-bold mt-1 flex items-center gap-1">
                         <AlertCircle size={11} className="shrink-0" />
                         <span>{formErrors.contact}</span>
                       </p>
@@ -2091,13 +2105,13 @@ export default function EnquiryGodLevelHub() {
                           : touched.inquiryFor && !formErrors.inquiryFor && inquiryFor
                           ? 'border-emerald-400 focus:border-emerald-500'
                           : 'border-slate-200 focus:border-[#0b5cbe]'
-                      } rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-800 outline-none transition-colors cursor-pointer`}
+                      } rounded-xl px-3.5 py-3.5 text-base font-semibold text-slate-800 outline-none transition-colors cursor-pointer`}
                     >
                       <option value="">Select Plan...</option>
                       {PLANS.map(p => <option key={p} value={p}>{p}</option>)}
                     </select>
                     {touched.inquiryFor && formErrors.inquiryFor && (
-                      <p className="text-[10.5px] text-rose-600 font-bold mt-1 flex items-center gap-1">
+                      <p className="text-sm text-rose-600 font-bold mt-1 flex items-center gap-1">
                         <AlertCircle size={11} className="shrink-0" />
                         <span>{formErrors.inquiryFor}</span>
                       </p>
@@ -2129,10 +2143,10 @@ export default function EnquiryGodLevelHub() {
                         touched.enquiryDate && formErrors.enquiryDate 
                           ? 'border-rose-400 focus:border-rose-500 bg-rose-50/20' 
                           : 'border-slate-200 focus:border-[#0b5cbe]'
-                      } rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800 outline-none transition-colors cursor-pointer`}
+                      } rounded-xl px-3.5 py-3.5 text-base font-bold text-slate-800 outline-none transition-colors cursor-pointer`}
                     />
                     {touched.enquiryDate && formErrors.enquiryDate && (
-                      <p className="text-[10.5px] text-rose-600 font-bold mt-1 flex items-center gap-1">
+                      <p className="text-sm text-rose-600 font-bold mt-1 flex items-center gap-1">
                         <AlertCircle size={11} className="shrink-0" />
                         <span>{formErrors.enquiryDate}</span>
                       </p>
@@ -2161,10 +2175,10 @@ export default function EnquiryGodLevelHub() {
                         touched.followupDate && formErrors.followupDate 
                           ? 'border-rose-400 focus:border-rose-500 bg-rose-50/20' 
                           : 'border-slate-200 focus:border-[#0b5cbe]'
-                      } rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800 outline-none transition-colors cursor-pointer`}
+                      } rounded-xl px-3.5 py-3.5 text-base font-bold text-slate-800 outline-none transition-colors cursor-pointer`}
                     />
                     {touched.followupDate && formErrors.followupDate && (
-                      <p className="text-[10.5px] text-rose-600 font-bold mt-1 flex items-center gap-1">
+                      <p className="text-sm text-rose-600 font-bold mt-1 flex items-center gap-1">
                         <AlertCircle size={11} className="shrink-0" />
                         <span>{formErrors.followupDate}</span>
                       </p>
@@ -2182,7 +2196,7 @@ export default function EnquiryGodLevelHub() {
                       type="time"
                       value={followupTime}
                       onChange={e => setFollowupTime(e.target.value)}
-                      className="w-full bg-[#fdfdfd] border border-slate-200 focus:border-[#0b5cbe] rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800 outline-none transition-colors cursor-pointer"
+                      className="w-full bg-[#fdfdfd] border border-slate-200 focus:border-[#0b5cbe] rounded-xl px-3.5 py-3.5 text-base font-bold text-slate-800 outline-none transition-colors cursor-pointer"
                     />
                   </div>
 
@@ -2209,13 +2223,13 @@ export default function EnquiryGodLevelHub() {
                           : touched.attendedBy && !formErrors.attendedBy && attendedBy
                           ? 'border-emerald-400 focus:border-emerald-500'
                           : 'border-slate-200 focus:border-[#0b5cbe]'
-                      } rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-800 outline-none transition-colors cursor-pointer`}
+                      } rounded-xl px-3.5 py-3.5 text-base font-semibold text-slate-800 outline-none transition-colors cursor-pointer`}
                     >
                       <option value="">Select Representative...</option>
                       {dynamicStaffList.map(st => <option key={st} value={st}>{st}</option>)}
                     </select>
                     {touched.attendedBy && formErrors.attendedBy && (
-                      <p className="text-[10.5px] text-rose-600 font-bold mt-1 flex items-center gap-1">
+                      <p className="text-sm text-rose-600 font-bold mt-1 flex items-center gap-1">
                         <AlertCircle size={11} className="shrink-0" />
                         <span>{formErrors.attendedBy}</span>
                       </p>
@@ -2223,11 +2237,23 @@ export default function EnquiryGodLevelHub() {
                   </div>
                 </div>
 
+                {/* Source of the lead */}
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Source</label>
+                  <select
+                    value={source}
+                    onChange={e => setSource(e.target.value)}
+                    className="w-full bg-[#fdfdfd] border border-slate-200 focus:border-[#0b5cbe] rounded-xl px-3.5 py-3.5 text-base font-semibold text-slate-800 outline-none transition-colors cursor-pointer"
+                  >
+                    {SOURCES.filter(s => s !== 'Excel Import' && s !== 'Phone Inquiry').map(s => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                </div>
+
                 {/* 4. Remarks (Optional, Max 500 chars with counter) */}
                 <div className="space-y-1">
                   <div className="flex justify-between items-center">
-                    <label className="font-bold text-slate-700 block text-xs">Remarks</label>
-                    <span className={`text-[10px] font-mono font-bold ${
+                    <label className="font-bold text-slate-700 block text-base">Remarks</label>
+                    <span className={`text-sm font-mono font-bold ${
                       remarks.length > 500 ? 'text-rose-600' : 'text-slate-400'
                     }`}>
                       {remarks.length} / 500
@@ -2253,10 +2279,10 @@ export default function EnquiryGodLevelHub() {
                       touched.remarks && formErrors.remarks 
                         ? 'border-rose-400 focus:border-rose-500 bg-rose-50/20' 
                         : 'border-slate-200 focus:border-[#0b5cbe]'
-                    } rounded-xl p-3 text-xs font-medium text-slate-800 outline-none transition-colors resize-none`}
+                    } rounded-xl p-4 text-base font-medium text-slate-800 outline-none transition-colors resize-none`}
                   />
                   {touched.remarks && formErrors.remarks && (
-                    <p className="text-[10.5px] text-rose-600 font-bold mt-1 flex items-center gap-1">
+                    <p className="text-sm text-rose-600 font-bold mt-1 flex items-center gap-1">
                       <AlertCircle size={11} className="shrink-0" />
                       <span>{formErrors.remarks}</span>
                     </p>
@@ -2269,14 +2295,14 @@ export default function EnquiryGodLevelHub() {
                     type="button"
                     onClick={() => setShowCreateModal(false)}
                     disabled={isSubmitting}
-                    className="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-50 cursor-pointer disabled:opacity-50 transition-colors"
+                    className="px-5 py-3.5 rounded-xl border border-slate-200 text-slate-700 font-bold text-base hover:bg-slate-50 cursor-pointer disabled:opacity-50 transition-colors"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="px-6 py-2.5 rounded-xl bg-[#0b5cbe] hover:bg-blue-700 text-white font-extrabold text-xs shadow-sm transition-all border-none cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
+                    className="px-6 py-3.5 rounded-xl bg-[#0b5cbe] hover:bg-blue-700 text-white font-extrabold text-base shadow-sm transition-all border-none cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
                   >
                     {isSubmitting ? (
                       <>

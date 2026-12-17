@@ -76,8 +76,10 @@ export default function CommunicationTab({ member }: { member: any }) {
       });
 
       // 2. Schedule follow-up if required
-      if (fRequired === 'Yes' && fDate && fTime) {
-        const scheduledTimestamp = new Date(`${fDate}T${fTime}`).getTime();
+      if (fRequired === 'Yes' && fDate) {
+        // Time is optional: with no time given the follow-up is set for the morning of that day.
+        const timeToUse = fTime || '09:00';
+        const scheduledTimestamp = new Date(`${fDate}T${timeToUse}`).getTime();
         await addDoc(collection(db, 'followups'), {
           memberId: member.id,
           enquiryId: null,
@@ -90,7 +92,7 @@ export default function CommunicationTab({ member }: { member: any }) {
           method: fMethod,
           phone: member.phone || '',
           scheduledDate: fDate,
-          scheduledTime: fTime,
+          scheduledTime: timeToUse,
           scheduledTimestamp: scheduledTimestamp,
           status: 'Pending',
           notificationSent: false,
@@ -297,10 +299,9 @@ export default function CommunicationTab({ member }: { member: any }) {
                     />
                   </div>
                   <div>
-                    <label className="text-sm font-semibold text-slate-500 block mb-2">Schedule followup time :</label>
-                    <input 
+                    <label className="text-sm font-semibold text-slate-500 block mb-2">Schedule followup time (optional) :</label>
+                    <input
                       type="time"
-                      required
                       value={fTime}
                       onChange={(e) => setFTime(e.target.value)}
                       className="w-full bg-white border border-slate-300 rounded-full px-4 py-2 text-sm text-slate-700 outline-none focus:border-blue-500 transition-colors"
