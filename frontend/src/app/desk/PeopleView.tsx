@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { CalendarCheck, Fingerprint, History, Plus, Receipt, Search, Send, Snowflake } from 'lucide-react';
+import { Ban, CalendarCheck, Fingerprint, History, Plus, Receipt, Search, Send } from 'lucide-react';
 import API from '@/services/api';
 import toast from '@/lib/toast';
 import { dayOf, fingerOf, membershipOf, pinOf, recentAt, runMachineCommand, type MachineUser, type Membership, type Person, type Tone } from './data';
@@ -20,10 +20,10 @@ const LOOK: Record<Membership, { label: string; tone: Tone }> = {
 };
 
 const FILTERS = [
-  ['all', 'All'], ['active', 'Active'], ['expiring', 'Expiring'], ['expired', 'Expired'], ['frozen', 'Frozen'], ['upcoming', 'Not started'], ['nofinger', 'No finger'],
+  ['all', 'All'], ['active', 'Active'], ['expiring', 'Expiring'], ['expired', 'Expired'], ['frozen', 'Frozen'], ['upcoming', 'Not started'], ['blocked', 'Blocked'], ['nofinger', 'No finger'],
 ] as const;
 
-export default function PeopleView({ kind, people, machine, present, filter, onFilter, enrolling, onEnroll, onFreeze, onAdd, onHistory, onChanged }: {
+export default function PeopleView({ kind, people, machine, present, filter, onFilter, enrolling, onEnroll, onBlock, onAdd, onHistory, onChanged }: {
   kind: 'members' | 'staff';
   people: Person[];
   machine: Map<string, MachineUser>;
@@ -32,7 +32,7 @@ export default function PeopleView({ kind, people, machine, present, filter, onF
   onFilter: (filter: string) => void;
   enrolling: string;
   onEnroll: (person: Person) => void;
-  onFreeze: (person: Person) => void;
+  onBlock: (person: Person) => void;
   onAdd: () => void;
   onHistory: (person: Person) => void;
   onChanged: () => void;
@@ -105,13 +105,13 @@ export default function PeopleView({ kind, people, machine, present, filter, onF
         {list.slice(0, limit).map((person) => {
           const finger = fingerOf(person, machine);
           const state = LOOK[membershipOf(person)];
-          const frozen = membershipOf(person) === 'frozen';
+          const blocked = membershipOf(person) === 'blocked';
           const pt = !staff && isPtMember(person);
           const ptEnds = pt ? ptExpiryOf(person) : '';
           return (
             <li
               key={person.id}
-              className={`flex flex-col gap-3 px-4 py-4 transition lg:flex-row lg:items-center ${pt ? 'bg-amber-50/70 hover:bg-amber-100/70' : 'hover:bg-slate-50/70'}`}
+              className={`flex flex-col gap-3 px-4 py-4 transition lg:flex-row lg:flex-wrap lg:items-center ${pt ? 'bg-amber-50/70 hover:bg-amber-100/70' : 'hover:bg-slate-50/70'}`}
               style={pt ? { boxShadow: 'inset 4px 0 0 #f59e0b' } : undefined}
             >
               <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -140,8 +140,8 @@ export default function PeopleView({ kind, people, machine, present, filter, onF
                 <button type="button" onClick={() => onHistory(person)} className={SOFT}><History className="h-4 w-4" />History</button>
                 {!staff ? (
                   <>
-                    <button type="button" onClick={() => onFreeze(person)} className={`${BUTTON} border ${frozen ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-200 bg-white text-slate-700 hover:bg-blue-50'}`}>
-                      <Snowflake className="h-4 w-4" />{frozen ? 'Unfreeze' : 'Freeze'}
+                    <button type="button" onClick={() => onBlock(person)} title="Block: the saved finger stays, but the machine will not let this member in" className={`${BUTTON} border ${blocked ? 'border-red-600 bg-red-600 text-white' : 'border-slate-200 bg-white text-red-600 hover:bg-red-50'}`}>
+                      <Ban className="h-4 w-4" />{blocked ? 'Unblock' : 'Block'}
                     </button>
                     <Link href={`/dashboard/members/${person.id}`} className={SOFT}><Receipt className="h-4 w-4" />Bill</Link>
                   </>

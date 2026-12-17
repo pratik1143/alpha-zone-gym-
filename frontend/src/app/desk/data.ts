@@ -33,7 +33,7 @@ export type Membership = 'active' | 'expiring' | 'expired' | 'frozen' | 'blocked
 export function membershipOf(member: Person): Membership {
   const status = String(member.status || member.membershipStatus || '').toLowerCase();
   if (status === 'frozen') return 'frozen';
-  if (status === 'blocked' || status === 'blacklisted') return 'blocked';
+  if (status === 'blocked' || status === 'blacklisted' || member.biometricBlocked === true) return 'blocked';
   const today = dayOf(Date.now());
   const expiry = String(member.expiryDate || member.membershipExpiryDate || '').slice(0, 10);
   const start = String(member.startDate || '').slice(0, 10);

@@ -1,5 +1,6 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import React from 'react';
 import { X, Phone, MessageSquare, MapPin, MoreHorizontal, Crown, CheckSquare, Flame, Clock, Dumbbell, Shield, Fingerprint, RotateCcw, Trash2, Wifi, Download, RefreshCw, Snowflake, Play, Pause, Edit, Activity } from 'lucide-react';
 import { formatDate, getInitials } from '@/lib/utils';
@@ -26,6 +27,7 @@ import { createPortal } from 'react-dom';
 import { useState, useEffect } from 'react';
 
 export default function MemberDrawer({ member, onClose, onCall, onMessage, onCheckIn, onViewProfile, onEdit, onRenew, onDelete }: MemberDrawerProps) {
+  const router = useRouter();
   const { toggleFreeze, resetPassword, sendCredentials, triggerGateUnlock, enrollFingerprint, deleteBiometric, syncMemberBiometric, deleteMember } = useGymStore();
   const daysLeft = member ? membershipEngine.calculateDaysLeft(member.expiryDate) : 0;
   const isExpiring = daysLeft <= 15 && daysLeft > 0;
@@ -400,11 +402,11 @@ export default function MemberDrawer({ member, onClose, onCall, onMessage, onChe
                     <RefreshCw size={14} /> Renew Contract
                   </button>
                   <button 
-                    onClick={() => toggleFreeze(member.id)}
+                    onClick={() => router.push(`/dashboard/members/${encodeURIComponent(member.id)}/freeze`)}
                     className="flex-1 py-3 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2"
                   >
                     {member.status === 'frozen' ? <Play size={14} /> : <Pause size={14} />} 
-                    {member.status === 'frozen' ? 'Unfreeze' : 'Freeze'}
+                    {member.status === 'frozen' ? 'Unfreeze' : 'Freeze / Pause'}
                   </button>
                 </div>
                 <div className="flex gap-2">

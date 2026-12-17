@@ -1,5 +1,6 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import React, { useState, useEffect } from 'react';
 import { Snowflake, RefreshCw, Send, ShieldAlert, Plus, CheckCircle, Star, Zap, Crown, Shield, Search } from 'lucide-react';
 import { useGymStore } from '@/store';
@@ -201,6 +202,7 @@ const defaultPlansData = [
 ];
 
 export default function MembershipsPage() {
+  const router = useRouter();
   const { 
     members, fetchMembers, addPayment, toggleFreeze,
     plans, fetchPlans, addPlan, updatePlan, deletePlan
@@ -266,11 +268,7 @@ export default function MembershipsPage() {
   };
 
   const handleToggleFreeze = async (member: any) => {
-    try {
-      await toggleFreeze(member.id);
-      toast.success(`Status updated for ${member.name}`);
-      fetchMembers();
-    } catch { toast.error('Failed to update status'); }
+    router.push(`/dashboard/members/${encodeURIComponent(member.id)}/freeze`);
   };
 
   const openCreateModal = () => {

@@ -73,7 +73,7 @@ const TABS: { id: Tab; label: string; icon: typeof Home }[] = [
 
 function Desk() {
   const { logout } = useAuthStore();
-  const { members, fetchMembers, toggleFreeze } = useGymStore();
+  const { members, fetchMembers } = useGymStore();
   const [tab, setTab] = useState<Tab>('home');
   const [filter, setFilter] = useState('all');
   const [history, setHistory] = useState({ search: '', days: 0 });
@@ -188,13 +188,36 @@ function Desk() {
     }
   };
 
-  const freeze = async (member: Person) => {
+  // Block keeps the saved fingerprint but stops the machine from letting the member in.
+  const block = async (member: Person) => {
+    const pin = pinOf(member);
+    if (!pin) {
+      toast.error(`${member.name} has no machine ID yet.`);
+      return;
+    }
+    const blocking = member.biometricBlocked !== true;
+    const id = toast.loading(blocking ? `Blocking ${member.name}…` : `Unblocking ${member.name}…`);
     try {
-      await toggleFreeze(member.id);
-      toast.success(member.status === 'frozen' ? `${member.name} can enter again.` : `${member.name} is frozen.`);
-      setTimeout(loadMachine, 8000);
-    } catch {
-      toast.error('Could not change the freeze. Try again.');
+      const queued = await API.post('/devices/biometric/access', {
+        memberId: member.id, biometricId: Number(pin), enabled: !blocking, isEmployee: false,
+      }, { timeout: 20000 });
+      const commandId = queued.data?.enrollmentDocId;
+      if (!commandId) throw new Error('The machine command was not queued.');
+      const deadline = Date.now() + 120000;
+      while (Date.now() < deadline) {
+        const result = await API.get(`/devices/biometric/command/${encodeURIComponent(commandId)}`, { timeout: 10000 });
+        if (result.data?.status === 'success') {
+          toast.success(blocking ? `${member.name} is blocked. Their finger will not open the gate.` : `${member.name} can enter again.`, { id });
+          fetchMembers(true);
+          return;
+        }
+        if (result.data?.status === 'failed') throw new Error(result.data?.message || 'The machine rejected the change.');
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+      throw new Error('The machine has not confirmed yet. Check it is online and try again.');
+    } catch (error: any) {
+      toast.error(error?.response?.data?.error || error?.message || 'Could not change the block. Try again.', { id });
+      fetchMembers(true);
     }
   };
 
@@ -269,7 +292,7 @@ function Desk() {
             onFilter={setFilter}
             enrolling={enrolling}
             onEnroll={enroll}
-            onFreeze={freeze}
+            onBlock={block}
             onAdd={() => (tab === 'members' ? setAddOpen(true) : setStaffForm(true))}
             onHistory={openHistory}
             onChanged={refresh}

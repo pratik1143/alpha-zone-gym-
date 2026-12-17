@@ -1044,7 +1044,7 @@ export default function MembersTable({
             className="w-full px-3.5 py-2 hover:bg-indigo-50 hover:text-indigo-700 flex items-center gap-2.5 text-left border-none bg-transparent cursor-pointer text-slate-700 transition-colors font-bold"
           >
             <Snowflake size={14} className="text-indigo-600" />
-            <span>{actionsMenu.member.status === 'frozen' ? 'Unfreeze Status' : 'Freeze / Unfreeze'}</span>
+            <span>{actionsMenu.member.status === 'frozen' ? 'Unfreeze / Extend' : 'Freeze / Pause'}</span>
           </button>
 
           <div className="h-px bg-slate-100 my-1" />

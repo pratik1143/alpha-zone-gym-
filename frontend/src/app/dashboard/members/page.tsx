@@ -838,16 +838,7 @@ export default function MembersPage() {
   };
 
   const handleToggleFreeze = async (member: any) => {
-    try {
-      await toggleFreeze(member.id);
-      toast.success(`Membership status updated for ${member.name}`);
-      // update active drawer
-      const updatedMembers = useGymStore.getState().members;
-      const fresh = updatedMembers.find((m) => m.id === member.id);
-      setActiveProfile(fresh || null);
-    } catch (err) {
-      toast.error("Failed to toggle freeze status");
-    }
+    router.push(`/dashboard/members/${encodeURIComponent(member.id)}/freeze`);
   };
 
   const handleDeleteMember = (member: any) => {
@@ -1048,15 +1039,7 @@ export default function MembersPage() {
         onSelectMember={(m) => router.push(`/dashboard/members/${encodeURIComponent(m.id)}`)}
         onEdit={(m) => setEditingMember(m)}
         onRenew={(m) => router.push(`/dashboard/billing/create?mode=renew&id=${encodeURIComponent(m.id)}`)}
-        onFreeze={async (m) => {
-          try {
-            await toggleFreeze(m.id);
-            toast.success(`Status updated for ${m.name}`);
-            fetchMembers();
-          } catch {
-            toast.error('Failed to update status');
-          }
-        }}
+        onFreeze={(m) => router.push(`/dashboard/members/${encodeURIComponent(m.id)}/freeze`)}
         onDelete={(m) => {
           setDeleteMemberTarget(m);
         }}

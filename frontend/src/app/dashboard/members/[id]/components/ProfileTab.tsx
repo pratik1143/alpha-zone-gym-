@@ -393,14 +393,14 @@ export default function ProfileTab({ member, onOpenRenewModal }: { member: any; 
                 <CreditCard size={14} className="text-blue-600" /> Renew Plan
               </button>
               <button 
-                onClick={() => member.status === 'frozen' ? handleFreezeSubmit() : setShowFreezeModal(true)}
+                onClick={() => router.push(`/dashboard/members/${encodeURIComponent(member.id)}/freeze`)}
                 className={`flex-1 py-3 border rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 ${
                   member.status === 'frozen'
                     ? 'bg-amber-500 text-slate-900 border-amber-400 hover:bg-amber-400'
                     : 'bg-white/10 border-white/20 text-white hover:bg-white/20'
                 }`}
               >
-                <Snowflake size={14} /> {member.status === 'frozen' ? '⚡ Unfreeze' : 'Freeze'}
+                <Snowflake size={14} /> {member.status === 'frozen' ? '⚡ Unfreeze' : 'Freeze / Pause'}
               </button>
               <button
                 type="button"

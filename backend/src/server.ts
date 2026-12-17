@@ -7,6 +7,7 @@ import router from './routes';
 import { provisionAdminAccounts, db, getFirestoreDb } from './firebase';
 import { initDeviceSyncService } from './services/deviceSync.service';
 import { startCleanupJob } from './jobs/cleanup';
+import { startFreezeSyncJob } from './jobs/freezeSync.job';
 import { startPresenceJob } from './jobs/presence';
 import { initQueueJob } from './jobs/whatsappQueue.job';
 import { startFollowupAutomationJob } from './jobs/followupAutomation.job';
@@ -1149,6 +1150,7 @@ if (process.env.VERCEL) {
 
     // Start the automated Firebase Spark Plan cleanup cron job
     startCleanupJob();
+    startFreezeSyncJob();
 
     // Start the LIVE MEMBERS INSIDE ENGINE cron job
     startPresenceJob();
