@@ -295,6 +295,7 @@ export default function DashboardLayout({
               { to: '/dashboard/enquiries', label: 'Enquiries', icon: ClipboardList },
               { to: '/dashboard/messages', label: 'Web Messages', icon: MessageSquare, badge: 'LIVE' },
               { to: '/dashboard/expired', label: 'Expired', icon: UserX },
+              { to: '/dashboard/renewals', label: 'Renewals Calendar', icon: Clock },
               { to: '/dashboard/follow-up', label: 'Follow Up', icon: AlertTriangle },
               { to: '/dashboard/attendance', label: 'Attendance', icon: Clock },
               { to: '/dashboard/billing', label: 'Billing', icon: CreditCard },

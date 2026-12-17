@@ -6,8 +6,11 @@ import { motion } from 'framer-motion';
 import { db } from '@/lib/firebase';
 import { collection, query, where, orderBy, onSnapshot, addDoc, serverTimestamp } from 'firebase/firestore';
 import toast from '@/lib/toast';
+import { useRouter } from 'next/navigation';
 
 export default function CommunicationTab({ member }: { member: any }) {
+  const router = useRouter();
+  const openFollowupPage = () => router.push(`/dashboard/members/${encodeURIComponent(member.id)}/followup/new`);
   const [communications, setCommunications] = useState<any[]>([]);
   const [filter, setFilter] = useState('All');
   
@@ -15,15 +18,6 @@ export default function CommunicationTab({ member }: { member: any }) {
   const [newType, setNewType] = useState('Note');
   const [newContent, setNewContent] = useState('');
   const [newOutcome, setNewOutcome] = useState('Pending');
-
-  // Follow-up state
-  const [showFollowupModal, setShowFollowupModal] = useState(false);
-  const [fType, setFType] = useState('Renewal');
-  const [fRequired, setFRequired] = useState('Yes');
-  const [fDate, setFDate] = useState('');
-  const [fTime, setFTime] = useState('');
-  const [fFeedback, setFFeedback] = useState('');
-  const [fMethod, setFMethod] = useState('Manual');
 
   useEffect(() => {
     if (!member?.id) return;
@@ -60,58 +54,6 @@ export default function CommunicationTab({ member }: { member: any }) {
     setNewContent('');
   };
 
-  const handleSaveFollowup = async (e: React.FormEvent) => {
-    e.preventDefault();
-    
-    try {
-      // 1. Log communication history
-      await addDoc(collection(db, 'communications'), {
-        memberId: member.id,
-        type: fType,
-        method: fMethod,
-        content: fFeedback,
-        outcome: fRequired === 'Yes' ? 'Follow-up Scheduled' : 'Completed',
-        timestamp: serverTimestamp(),
-        author: 'Admin'
-      });
-
-      // 2. Schedule follow-up if required
-      if (fRequired === 'Yes' && fDate) {
-        // Time is optional: with no time given the follow-up is set for the morning of that day.
-        const timeToUse = fTime || '09:00';
-        const scheduledTimestamp = new Date(`${fDate}T${timeToUse}`).getTime();
-        await addDoc(collection(db, 'followups'), {
-          memberId: member.id,
-          enquiryId: null,
-          employeeId: null,
-          type: fType,
-          priority: 'Medium',
-          title: `${fType} Follow-up: ${member.name}`,
-          description: fFeedback,
-          assignedTo: 'Admin',
-          method: fMethod,
-          phone: member.phone || '',
-          scheduledDate: fDate,
-          scheduledTime: timeToUse,
-          scheduledTimestamp: scheduledTimestamp,
-          status: 'Pending',
-          notificationSent: false,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        });
-      }
-      
-      toast.success('Follow-up saved successfully!');
-      setShowFollowupModal(false);
-      setFFeedback('');
-      setFDate('');
-      setFTime('');
-      setFMethod('Manual');
-    } catch (error) {
-      toast.error('Failed to save follow-up');
-    }
-  };
-
   const getIcon = (type: string) => {
     switch(type) {
       case 'WhatsApp': return <MessageSquare size={16} className="text-emerald-500" />;
@@ -141,7 +83,7 @@ export default function CommunicationTab({ member }: { member: any }) {
             <StickyNote size={14} /> Log Note
           </button>
           <button 
-            onClick={() => setShowFollowupModal(true)}
+            onClick={openFollowupPage}
             className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-black shadow-md shadow-blue-500/20 flex items-center justify-center gap-2 transition-all"
           >
             <Calendar size={14} /> Add Follow-up
@@ -171,7 +113,7 @@ export default function CommunicationTab({ member }: { member: any }) {
                <h4 className="text-xs font-black uppercase tracking-wider">Priority Actions</h4>
              </div>
              <p className="text-[10px] text-blue-800 font-semibold mb-4 leading-relaxed">Ensure timely follow-ups and reminders are scheduled.</p>
-             <button onClick={() => setShowFollowupModal(true)} className="w-full py-2.5 bg-blue-600 text-white rounded-xl text-xs font-black hover:bg-blue-700 transition-all flex justify-center items-center gap-2 mb-3">
+             <button onClick={openFollowupPage} className="w-full py-2.5 bg-blue-600 text-white rounded-xl text-xs font-black hover:bg-blue-700 transition-all flex justify-center items-center gap-2 mb-3">
                <Calendar size={14} /> Schedule Follow-up
              </button>
              <button className="w-full py-2.5 bg-emerald-500 text-white rounded-xl text-xs font-black hover:bg-emerald-600 transition-all flex justify-center items-center gap-2">
@@ -225,128 +167,6 @@ export default function CommunicationTab({ member }: { member: any }) {
           </div>
         </div>
       </div>
-
-      {/* Add Followup Modal */}
-      {showFollowupModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={() => setShowFollowupModal(false)} />
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            className="relative bg-white rounded-t-xl rounded-b-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col"
-          >
-            <div className="bg-blue-600 px-6 py-4 flex justify-between items-center text-white">
-              <h2 className="text-lg font-black">Add followup</h2>
-              <button onClick={() => setShowFollowupModal(false)} className="hover:bg-white/20 p-1 rounded-lg transition-colors">
-                <X size={20} />
-              </button>
-            </div>
-            
-            <form onSubmit={handleSaveFollowup} className="p-6 space-y-6">
-              
-              <div className="flex gap-6 items-center">
-                <div className="flex-1">
-                  <label className="text-sm font-semibold text-slate-500 block mb-2">Followup type :</label>
-                  <select 
-                    value={fType}
-                    onChange={(e) => setFType(e.target.value)}
-                    className="w-full sm:w-64 bg-white border border-slate-300 rounded-full px-4 py-2 text-sm text-slate-700 outline-none focus:border-blue-500 transition-colors"
-                  >
-                    <option value="Renewal">Renewal</option>
-                    <option value="General">General</option>
-                    <option value="Feedback">Feedback</option>
-                    <option value="Attendance">Attendance</option>
-                    <option value="Payment">Payment</option>
-                  </select>
-                </div>
-                <div className="flex-1">
-                  <label className="text-sm font-semibold text-slate-500 block mb-2">Followup method :</label>
-                  <select 
-                    value={fMethod}
-                    onChange={(e) => setFMethod(e.target.value)}
-                    className="w-full sm:w-64 bg-white border border-slate-300 rounded-full px-4 py-2 text-sm text-slate-700 outline-none focus:border-blue-500 transition-colors"
-                  >
-                    <option value="Manual">Manual (Popup)</option>
-                    <option value="WhatsApp">WhatsApp (Auto-Send)</option>
-                    <option value="Call">Call</option>
-                    <option value="SMS">SMS</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-4">
-                <label className="text-sm font-semibold text-slate-500">Schedule followup required :</label>
-                <div className="flex items-center gap-4">
-                  <label className="flex items-center gap-2 cursor-pointer text-sm font-semibold text-slate-800">
-                    <input type="radio" name="freq" value="Yes" checked={fRequired === 'Yes'} onChange={() => setFRequired('Yes')} className="w-4 h-4 text-blue-600 border-slate-300 focus:ring-blue-500" /> Yes
-                  </label>
-                  <label className="flex items-center gap-2 cursor-pointer text-sm font-semibold text-slate-800">
-                    <input type="radio" name="freq" value="No" checked={fRequired === 'No'} onChange={() => setFRequired('No')} className="w-4 h-4 text-blue-600 border-slate-300 focus:ring-blue-500" /> No
-                  </label>
-                </div>
-              </div>
-
-              {fRequired === 'Yes' && (
-                <div className="grid grid-cols-2 gap-6">
-                  <div>
-                    <label className="text-sm font-semibold text-slate-500 block mb-2">Schedule followup date :</label>
-                    <input 
-                      type="date" 
-                      required
-                      value={fDate}
-                      onChange={(e) => setFDate(e.target.value)}
-                      className="w-full bg-white border border-slate-300 rounded-full px-4 py-2 text-sm text-slate-700 outline-none focus:border-blue-500 transition-colors"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-sm font-semibold text-slate-500 block mb-2">Schedule followup time (optional) :</label>
-                    <input
-                      type="time"
-                      value={fTime}
-                      onChange={(e) => setFTime(e.target.value)}
-                      className="w-full bg-white border border-slate-300 rounded-full px-4 py-2 text-sm text-slate-700 outline-none focus:border-blue-500 transition-colors"
-                    />
-                  </div>
-                </div>
-              )}
-
-              <div>
-                <label className="text-sm font-semibold text-slate-500 block mb-2">Response / feedback :</label>
-                <textarea 
-                  required
-                  rows={4}
-                  value={fFeedback}
-                  onChange={(e) => setFFeedback(e.target.value)}
-                  className="w-full bg-white border border-slate-300 rounded-lg p-4 text-sm text-slate-700 outline-none focus:border-blue-500 transition-colors resize-none"
-                />
-              </div>
-
-              <div className="flex flex-wrap gap-3">
-                {['FOLLOWUP AGAIN', 'SUCCESSFUL FOLLOWUP', 'RATE TO HIGH', 'WRONG NUMBER', 'OTHER'].map(tag => (
-                  <button 
-                    key={tag}
-                    type="button"
-                    onClick={() => setFFeedback(prev => prev ? `${prev} | ${tag}` : tag)}
-                    className="bg-rose-500 hover:bg-rose-600 text-white px-4 py-2 rounded text-xs font-bold transition-colors"
-                  >
-                    {tag}
-                  </button>
-                ))}
-              </div>
-
-              <div className="bg-blue-600 -mx-6 -mb-6 px-6 py-4 flex justify-end mt-8">
-                <button 
-                  type="submit"
-                  className="bg-rose-500 hover:bg-rose-600 text-white px-6 py-2.5 rounded font-bold text-sm shadow-md transition-colors"
-                >
-                  ADD FOLLOWUP
-                </button>
-              </div>
-
-            </form>
-          </motion.div>
-        </div>
-      )}
 
       {/* Log Communication Modal (legacy small note) */}
       {showNewModal && (

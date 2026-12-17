@@ -62,6 +62,13 @@ export default function MembershipWidget() {
           </h2>
           <p className="text-xs text-slate-500 font-medium">Apple Wallet style cards</p>
         </div>
+        <button
+          type="button"
+          onClick={() => router.push('/dashboard/renewals')}
+          className="inline-flex items-center gap-1.5 rounded-full bg-[#0b5cbe] px-4 py-2 text-xs font-extrabold text-white shadow-sm hover:bg-blue-700 cursor-pointer border-none"
+        >
+          <Calendar size={13} /> Month calendar
+        </button>
       </div>
 
       <div className="flex gap-2 mb-6 overflow-x-auto hide-scrollbar">

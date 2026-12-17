@@ -68,6 +68,12 @@ export default function ClientProfileSystem() {
     };
   }, [showQuickMenu]);
 
+  // Open a specific tab from a link such as ?tab=Communication
+  useEffect(() => {
+    const wanted = searchParams?.get('tab');
+    if (wanted && TABS.includes(wanted)) setActiveTab(wanted);
+  }, [searchParams]);
+
   useEffect(() => {
     if (searchParams && searchParams.get('renew') === 'true' && id) {
       router.push(`/dashboard/billing/create?mode=renew&id=${encodeURIComponent(id)}`);
