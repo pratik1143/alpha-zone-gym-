@@ -595,7 +595,7 @@ export default function ClientProfileSystem() {
                 </button>
 
                 {showQuickMenu && (
-                  <div className="absolute right-0 bottom-full mb-2 sm:bottom-auto sm:top-full sm:mt-2 w-48 bg-white border border-slate-200 rounded-2xl shadow-xl p-1.5 z-50 animate-in fade-in zoom-in-95">
+                  <div className="absolute right-0 bottom-full mb-2 w-52 bg-white border border-slate-200 rounded-2xl shadow-xl p-1.5 z-50 animate-in fade-in zoom-in-95">
                     <button
                       onClick={() => { setShowQuickMenu(false); setShowPhotoModal(true); }}
                       className="w-full px-3 py-2 text-left hover:bg-slate-50 rounded-xl flex items-center gap-2 text-xs font-bold text-slate-700 transition-colors border-none bg-transparent cursor-pointer"
@@ -619,6 +619,12 @@ export default function ClientProfileSystem() {
                       className="w-full px-3 py-2 text-left hover:bg-blue-50 text-blue-700 rounded-xl flex items-center gap-2 text-xs font-bold transition-colors border-none bg-transparent cursor-pointer"
                     >
                       <Dumbbell size={13} className="text-[#0B5CBE]" /> Add PT Bill
+                    </button>
+                    <button
+                      onClick={() => { setShowQuickMenu(false); router.push(`/dashboard/members/${encodeURIComponent(id)}/freeze`); }}
+                      className="w-full px-3 py-2 text-left hover:bg-indigo-50 text-indigo-700 rounded-xl flex items-center gap-2 text-xs font-bold transition-colors border-none bg-transparent cursor-pointer"
+                    >
+                      <Snowflake size={13} className="text-indigo-600" /> Freeze / Pause
                     </button>
                     <div className="border-t border-slate-100 my-1" />
                     <button
