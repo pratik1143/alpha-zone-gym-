@@ -57,6 +57,19 @@ export async function getNextAvailableBiometricId(): Promise<number> {
     if (isValidDeviceBiometricId(value)) used.add(Number(value));
   };
 
+  // Members are numbered in one running series (1, 2, 3 ...). Staff and test IDs on the
+  // machine (10001, 55555 ...) sit far above it and must not push the next member there.
+  const MEMBER_SERIES_LIMIT = 10000;
+  let highestMemberId = 0;
+  for (const doc of members.docs) {
+    const record = doc.data();
+    for (const value of [record.biometricId, record.deviceUserId]) {
+      if (isValidDeviceBiometricId(value) && Number(value) < MEMBER_SERIES_LIMIT) {
+        highestMemberId = Math.max(highestMemberId, Number(value));
+      }
+    }
+  }
+
   for (const snapshot of [members, employees]) {
     for (const doc of snapshot.docs) {
       const record = doc.data();
@@ -72,6 +85,11 @@ export async function getNextAvailableBiometricId(): Promise<number> {
       if (!record.userId && !record.user_id) addIfValid(doc.id);
     }
   }
+
+  // Next number in the member series, skipping any ID already taken anywhere.
+  let nextMember = highestMemberId + 1;
+  while (used.has(nextMember)) nextMember++;
+  if (highestMemberId > 0 && nextMember < MEMBER_SERIES_LIMIT) return nextMember;
 
   const highestUsed = used.size ? Math.max(...used) : 0;
   if (highestUsed < MAX_DEVICE_BIOMETRIC_ID) return highestUsed + 1;
