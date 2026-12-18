@@ -501,14 +501,19 @@ function UniversalBillingTerminalContent() {
           totalBilled: Math.max(0, (Number(selectedMember.totalBilled) || oldNet) - oldNet + finalPayable),
           totalPaid: Math.max(0, (Number(selectedMember.totalPaid) || oldPaid) - oldPaid + amountPaidToday),
         };
+        const outstanding = Math.max(0, totals.totalBilled - totals.totalPaid);
         await API.put(`/members/${selectedMember.id}`, {
           ...totals,
-          outstandingBalance: Math.max(0, totals.totalBilled - totals.totalPaid),
+          outstandingBalance: outstanding,
+          // Imported members also carry these older fields; keep them in step.
+          balanceAmount: outstanding,
+          balance: outstanding,
           ...(!isPtFlow && !newer ? {
             plan: selectedPackage.name,
             startDate,
             expiryDate,
             paymentStatus: status,
+            amountPaid: amountPaidToday,
             ...(selectedMember.status === 'frozen' ? {} : { status: expiryDate >= todayYMD ? 'active' : 'expired' }),
           } : {}),
         });
@@ -680,6 +685,10 @@ function UniversalBillingTerminalContent() {
           totalBilled: newTotalBilled,
           totalPaid: newTotalPaid,
           outstandingBalance: remainingPending,
+          // Imported members also carry these older fields; keep them equal to this bill.
+          amountPaid: amountPaidToday,
+          balanceAmount: remainingPending,
+          balance: remainingPending,
           updatedAt: new Date().toISOString(),
         };
       }

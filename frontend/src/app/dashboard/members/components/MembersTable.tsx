@@ -45,6 +45,12 @@ const getDynamicStatus = (m: any) => {
 const compareMembersByNumber = (a: any, b: any) =>
   memberNumber(b) - memberNumber(a) || String(a?.name || '').localeCompare(String(b?.name || ''));
 
+// Every bill save keeps outstandingBalance up to date. balanceAmount and balance were
+// copied from the old software at import and are never updated, so a renewed member
+// can still carry balanceAmount 0 while owing money: they only count when
+// outstandingBalance is missing.
+const memberBalance = (m: any) => Number(m.outstandingBalance ?? m.balance ?? m.balanceAmount ?? 0) || 0;
+
 const initialFilterState: FilterState = {
   gender: 'all',
   memberType: 'all',
@@ -97,7 +103,7 @@ const MemberTableRow = memo(function MemberTableRow({
         : '#ef4444';
 
   const amountPaidVal = Number(member.amountPaid !== undefined ? member.amountPaid : (member.paid ?? member.totalPaid ?? member.amount ?? member.price ?? 0));
-  const balanceVal = Number(member.balanceAmount !== undefined ? member.balanceAmount : (member.balance ?? member.outstandingBalance ?? 0));
+  const balanceVal = memberBalance(member);
   const isPaid = balanceVal === 0 || member.paymentStatus === 'paid';
   const payStatus = isPaid ? 'PAID' : (amountPaidVal > 0 ? 'PARTIAL' : 'PENDING');
 
@@ -491,7 +497,7 @@ export default function MembersTable({
 
       // G. Payment Status Filter
       if (filters.paymentStatus !== 'all') {
-        const balance = Number(m.balanceAmount !== undefined ? m.balanceAmount : (m.balance ?? m.outstandingBalance ?? 0));
+        const balance = memberBalance(m);
         const paid = Number(m.amountPaid !== undefined ? m.amountPaid : (m.paid ?? m.totalPaid ?? 0));
         const isPaid = (balance === 0 && (paid > 0 || m.paymentStatus === 'paid')) || m.paymentStatus === 'paid';
         const isDue = balance > 0 || m.paymentStatus === 'partial' || m.paymentStatus === 'pending';
@@ -862,7 +868,7 @@ export default function MembersTable({
             const days = member.daysLeft;
             const isExpired = days < 0;
             const amountPaid = Number(member.amountPaid ?? member.paid ?? member.totalPaid ?? 0);
-            const balance = Number(member.balanceAmount ?? member.balance ?? member.outstandingBalance ?? 0);
+            const balance = memberBalance(member);
 
             return (
               <div
