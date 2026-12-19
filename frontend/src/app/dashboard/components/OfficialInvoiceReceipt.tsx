@@ -251,6 +251,13 @@ export default function OfficialInvoiceReceipt({ invoice, member, onPrint, onWha
         </div>
       </div>
 
+      {invoice?.remarks && String(invoice.remarks).trim() && (
+        <div className="mb-6 text-xs text-slate-900 border border-slate-300 rounded px-4 py-2.5">
+          <span className="font-black uppercase mr-2">Remarks:</span>
+          <span className="font-semibold whitespace-pre-line">{String(invoice.remarks).trim()}</span>
+        </div>
+      )}
+
       {/* ── SECTION 5: Terms & Conditions (Red Italic Text) ── */}
       <div className="mb-8 text-[11px] font-semibold text-[#ef4444] italic leading-tight space-y-1">
         <p className="font-bold uppercase not-italic text-slate-900 mb-1">Terms &amp; Condition</p>

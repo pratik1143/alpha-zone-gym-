@@ -391,6 +391,7 @@ function UniversalBillingTerminalContent() {
 
   // ── AMOUNT PAID & REMAINING PENDING ───────────────────────────────────
   const [paymentMethod, setPaymentMethod] = useState<'UPI' | 'Cash' | 'Card' | 'Bank Transfer' | 'QR' | 'Split'>('UPI');
+  const [remarks, setRemarks] = useState('');
   const [amountPaidToday, setAmountPaidToday] = useState<number>(0);
   const [userEditedPaid, setUserEditedPaid] = useState<boolean>(false);
 
@@ -428,6 +429,7 @@ function UniversalBillingTerminalContent() {
     setDiscountType('flat');
     setDiscountValue(Number(editInvoice.discountAmount ?? editInvoice.discount) || 0);
     setPaymentMethod((editInvoice.paymentMethod || editInvoice.method || 'UPI') as any);
+    setRemarks(String(editInvoice.remarks || ''));
     setUserEditedPaid(true);
     setAmountPaidToday(Number(editInvoice.amountPaid ?? editInvoice.paid) || 0);
     const billedOn = String(editInvoice.date || editInvoice.billingDate || editInvoice.createdAt || '').slice(0, 10);
@@ -485,6 +487,7 @@ function UniversalBillingTerminalContent() {
           outstandingAmount: remainingPending,
           paymentMethod,
           method: paymentMethod,
+          remarks: remarks.trim(),
           status,
           paymentStatus: status,
           date: billDate,
@@ -551,6 +554,7 @@ function UniversalBillingTerminalContent() {
       amountPaid: amountPaidToday,
       pendingAmount: remainingPending,
       paymentMethod: paymentMethod,
+      remarks: remarks.trim(),
       paymentStatus: payStatus,
       billDate: billDate,
       paymentDate: normalizedPaymentDate,
@@ -608,6 +612,7 @@ function UniversalBillingTerminalContent() {
       // Meta & Canonical Dates
       method: paymentMethod,
       paymentMethod: paymentMethod,
+      remarks: remarks.trim(),
       status: payStatus,
       paymentStatus: payStatus,
       paymentDate: normalizedPaymentDate,
@@ -1231,6 +1236,20 @@ function UniversalBillingTerminalContent() {
                   </div>
                 </div>
 
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">
+                    Remarks <span className="text-slate-400 font-semibold">(optional, printed on the invoice)</span>
+                  </label>
+                  <textarea
+                    value={remarks}
+                    onChange={(e) => setRemarks(e.target.value)}
+                    rows={2}
+                    maxLength={300}
+                    placeholder="e.g. Balance to be paid by 25th"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-[#0B5CBE] resize-none"
+                  />
+                </div>
+
                 {/* HIGHLIGHTED AMOUNT PAYABLE CARD */}
                 <div className="p-4 rounded-xl bg-blue-50/70 border border-blue-200 flex items-center justify-between">
                   <div>
@@ -1439,6 +1458,7 @@ function UniversalBillingTerminalContent() {
                   amountPaid: amountPaidToday,
                   pendingAmount: remainingPending,
                   paymentMethod: paymentMethod,
+                  remarks: remarks.trim(),
                   startDate: startDate,
                   expiryDate: expiryDate,
                   isUpgrade: activeMode === 'upgrade',
