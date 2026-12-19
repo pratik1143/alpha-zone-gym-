@@ -52,6 +52,22 @@ export function getCalendarDaysDiff(targetDateStr: string, baseDateStr: string):
   return Math.round((targetUtc - baseUtc) / (1000 * 60 * 60 * 24));
 }
 
+/** 'MM-DD' of a stored date (YYYY-MM-DD, ISO or DD-MM-YYYY / DD/MM/YYYY), or null. */
+export function monthDayOf(raw: any): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const s = raw.trim().split('T')[0];
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
+  let mm: number, dd: number;
+  if (m) { mm = Number(m[2]); dd = Number(m[3]); }
+  else {
+    m = /^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/.exec(s);
+    if (!m) return null;
+    dd = Number(m[1]); mm = Number(m[2]);
+  }
+  if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return null;
+  return `${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+}
+
 export function formatRenewalCountdown(expiryDateStr: string, baseDateStr?: string): {
   daysRemaining: number;
   displayText: string;
@@ -157,6 +173,55 @@ export async function generateAutomatedFollowups(todayStrOverride?: string): Pro
     const memberName = member.name || 'Member';
     const memberPhone = member.phone || '';
     const assignedStaff = member.trainer || member.assignedStaff || 'Receptionist';
+
+    // -------------------------------------------------------------
+    // RULE 5: BIRTHDAY & ANNIVERSARY (on the day itself, every year)
+    // -------------------------------------------------------------
+    const occasions: { kind: 'BIRTHDAY' | 'ANNIVERSARY'; date: string | null }[] = [
+      { kind: 'BIRTHDAY', date: member.dob || member.birthdayDate || member.dateOfBirth || null },
+      { kind: 'ANNIVERSARY', date: member.anniversaryDate || null }
+    ];
+    for (const occ of occasions) {
+      const md = monthDayOf(occ.date);
+      if (!md || md !== todayStr.slice(5)) continue;
+      const occStatus = String(member.status || '').toLowerCase();
+      if (occStatus === 'expired' || occStatus === 'inactive' || occStatus === 'deleted') continue;
+
+      const automationKey = `AUTO_${occ.kind}_${memberId}_${todayStr.slice(0, 4)}`;
+      if (existingKeyMap.has(automationKey)) {
+        skippedCount++;
+        continue;
+      }
+      const label = occ.kind === 'BIRTHDAY' ? 'Birthday' : 'Anniversary';
+      const payload = {
+        id: automationKey,
+        automationKey,
+        memberId,
+        memberName,
+        phone: memberPhone,
+        memberPhone,
+        type: occ.kind,
+        reason: `${label} wish`,
+        title: `${label} Follow-Up`,
+        description: `Today is ${memberName}'s ${label.toLowerCase()}. Call or message to wish them.`,
+        notes: `${label} wish for ${memberName}`,
+        priority: 'Low',
+        dueDate: todayStr,
+        scheduledDate: todayStr,
+        scheduledTime: '10:00',
+        scheduledTimestamp: new Date(`${todayStr}T10:00:00+05:30`).getTime() || Date.now(),
+        assignedTo: assignedStaff,
+        status: 'pending',
+        source: 'auto',
+        plan: member.plan || '',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+      createdFollowups.push(payload);
+      existingKeyMap.set(automationKey, payload);
+      generatedKeys.push(automationKey);
+      generatedCount++;
+    }
 
     // -------------------------------------------------------------
     // RULE 1: UPCOMING GYM MEMBERSHIP RENEWAL (7 Days Before Expiry)

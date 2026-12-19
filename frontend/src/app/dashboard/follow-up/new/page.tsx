@@ -23,7 +23,7 @@ const followUpFormSchema = z.object({
 
 export default function NewFollowUpPage() {
   const router = useRouter();
-  const { createFollowup } = useFollowups();
+  const { createFollowup, followups } = useFollowups();
   const { members, fetchMembers } = useGymStore();
   const [employees, setEmployees] = useState<any[]>([]);
 
@@ -53,7 +53,7 @@ export default function NewFollowUpPage() {
         <Calendar className="text-[#0b5cbe]" size={26} /> Schedule New Follow-Up
       </h1>
       <div className="bg-white border border-slate-200 rounded-3xl overflow-visible">
-        <AddFollowUpWizardForm members={members} employees={employees} createFollowup={createFollowup} onClose={back} />
+        <AddFollowUpWizardForm members={members} employees={employees} existingFollowups={followups || []} createFollowup={createFollowup} onClose={back} />
       </div>
     </div>
   );
@@ -144,11 +144,13 @@ const REASON_OPTIONS = [
 function AddFollowUpWizardForm({ 
   members, 
   employees,
-  createFollowup, 
-  onClose 
-}: { 
-  members: any[]; 
+  existingFollowups,
+  createFollowup,
+  onClose
+}: {
+  members: any[];
   employees: any[];
+  existingFollowups: any[];
   createFollowup: (d: any) => Promise<any>; 
   onClose: () => void;
 }) {
@@ -170,6 +172,17 @@ function AddFollowUpWizardForm({
     const combined = ['Receptionist', 'Veer Chand (manager)', 'Tanya Mehra', ...list];
     return Array.from(new Set(combined));
   }, [employees]);
+
+  // Open follow-up already holding the selected member's number (last 10 digits).
+  const duplicateFollowup = useMemo(() => {
+    const digits = String(selectedMember?.phone || '').replace(/\D/g, '').slice(-10);
+    if (digits.length < 10) return null;
+    return existingFollowups.find((f: any) => {
+      const st = String(f.status || '').toLowerCase();
+      if (st === 'completed' || st === 'cancelled' || st === 'done') return false;
+      return String(f.phone || f.memberPhone || '').replace(/\D/g, '').slice(-10) === digits;
+    }) || null;
+  }, [selectedMember, existingFollowups]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -195,6 +208,13 @@ function AddFollowUpWizardForm({
         errMap[fieldName] = issue.message;
       });
       setFormErrors(errMap);
+      return;
+    }
+
+    // Same rule as enrollment: one number, one open follow-up. Completed/cancelled ones don't count.
+    if (duplicateFollowup) {
+      setFormErrors({ memberId: `A follow-up already exists for this number (${duplicateFollowup.reason || duplicateFollowup.title || 'open follow-up'}, ${duplicateFollowup.scheduledDate || duplicateFollowup.dueDate || ''}). Complete or reschedule it instead.` });
+      toast.error('A follow-up already exists for this number');
       return;
     }
 
@@ -271,6 +291,11 @@ function AddFollowUpWizardForm({
           selectedMemberId={selectedMember?.id || selectedMember?.memberId || ''} 
           onSelect={(m) => { setSelectedMember(m); if (formErrors.memberId) setFormErrors(prev => ({ ...prev, memberId: '' })); }} 
         />
+        {duplicateFollowup && (
+          <p className="text-sm font-semibold text-red-500 mt-1 flex items-center gap-1">
+            <AlertCircle size={12} /> Number already exists: a follow-up ({duplicateFollowup.reason || duplicateFollowup.title || 'open'}) is already scheduled for {duplicateFollowup.scheduledDate || duplicateFollowup.dueDate}.
+          </p>
+        )}
         {formErrors.memberId && (
           <p className="text-sm font-semibold text-red-500 mt-1 flex items-center gap-1">
             <AlertCircle size={12} /> {formErrors.memberId}
