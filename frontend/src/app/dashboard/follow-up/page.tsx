@@ -28,6 +28,7 @@ import {
   ArrowRight,
   FileText,
   UserCheck,
+  UserPlus,
   RotateCcw
 } from 'lucide-react';
 import toast from '@/lib/toast';
@@ -42,6 +43,7 @@ import { followupService, FollowUpItem, FollowUpHistoryEvent } from '@/services/
 import { getTodayInIndia, isTodayInIndia, isOverdueInIndia, isUpcomingInIndia, formatIndianDate, formatRenewalCountdown } from '@/lib/dateUtils';
 import { getFollowUpTypeStyle } from '@/lib/followupUtils';
 import MemberAvatar from './components/MemberAvatar';
+import AddMemberModal from '../members/components/AddMemberModal';
 import FollowUpPhoneNumber from './components/FollowUpPhoneNumber';
 import { memberLabel } from '@/lib/memberNumber';
 
@@ -146,6 +148,7 @@ export default function FollowUpManager() {
 
   const { members, fetchMembers } = useGymStore();
   const [enquiries, setEnquiries] = useState<any[]>([]);
+  const [convertEnquiry, setConvertEnquiry] = useState<any | null>(null);
   const [employees, setEmployees] = useState<any[]>([]);
 
   // Default to today in Asia/Kolkata timezone
@@ -1609,6 +1612,19 @@ export default function FollowUpManager() {
                         <MessageCircle size={13} /> WhatsApp
                       </a>
 
+                      {task.enquiryId && !task.memberId && task.status !== 'Completed' && task.status !== 'Lost' && (() => {
+                        const enq = enquiries.find((x: any) => String(x.id).trim() === String(task.enquiryId).trim());
+                        if (enq && String(enq.status || '').toLowerCase() === 'converted') return null;
+                        return (
+                          <button
+                            onClick={() => setConvertEnquiry(enq || { id: task.enquiryId, name: task.memberName, phone: task.phone })}
+                            className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 border-none cursor-pointer shadow-xs"
+                          >
+                            <UserPlus size={13} /> Convert to Member
+                          </button>
+                        );
+                      })()}
+
                       {task.status !== 'Completed' && task.status !== 'Lost' && (
                         <button
                           onClick={() => openRescheduleDialog(task)}
@@ -1912,6 +1928,24 @@ export default function FollowUpManager() {
 
       {/* ── 9. COMPLETE TASK MODAL ── */}
       <AnimatePresence>
+        <AddMemberModal
+          isOpen={!!convertEnquiry}
+          onClose={() => setConvertEnquiry(null)}
+          prefill={convertEnquiry ? {
+            name: convertEnquiry.name,
+            phone: convertEnquiry.phone,
+            email: convertEnquiry.email,
+            gender: convertEnquiry.gender,
+            address: convertEnquiry.address,
+            age: convertEnquiry.age,
+            dob: convertEnquiry.dob,
+          } : undefined}
+          onCreated={async (memberId) => {
+            if (convertEnquiry?.id) {
+              await API.put(`/enquiries/${convertEnquiry.id}`, { status: 'Converted', convertedMemberId: memberId }).catch(() => {});
+            }
+          }}
+        />
         {showCompleteModal && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
             <motion.div

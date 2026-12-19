@@ -16,6 +16,7 @@ import {
 import toast from '@/lib/toast';
 import confetti from 'canvas-confetti';
 import { z } from 'zod';
+import AddMemberModal from '../members/components/AddMemberModal';
 import { enquiryService, EnquiryItem, EnquiryHistoryItem, getEnquirySortTime } from '@/services/enquiry.service';
 import { followupService } from '@/services/followup.service';
 import { getTodayInIndia, getTomorrowInIndia, isTodayInIndia, isOverdueInIndia, isUpcomingInIndia, formatIndianDate } from '@/lib/dateUtils';
@@ -981,7 +982,17 @@ export default function EnquiryGodLevelHub() {
                             </td>
 
                             {/* 7. ACTIONS (Compact [ ⋯ ] button matching design system) */}
-                            <td className="px-5 py-3.5 text-right">
+                            <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                              {enq.status !== 'Converted' && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => { e.stopPropagation(); setShowConvertModal(enq); }}
+                                  className="inline-flex items-center gap-1.5 h-8 px-3 mr-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold border-none cursor-pointer active:scale-95"
+                                  title="Convert to Member"
+                                >
+                                  <UserPlus size={13} /> Convert
+                                </button>
+                              )}
                               <button 
                                 type="button"
                                 onClick={(e) => {
@@ -1718,98 +1729,25 @@ export default function EnquiryGodLevelHub() {
         )}
       </AnimatePresence>
 
-      {/* ── 11. CONVERT TO MEMBER MODAL ── */}
-      <AnimatePresence>
-        {showConvertModal && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl border border-slate-200 space-y-4"
-            >
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                  <UserCheck className="text-emerald-600" size={18} /> Convert to Active Member
-                </h3>
-                <button onClick={() => setShowConvertModal(null)} className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 border-none cursor-pointer">
-                  <X size={18} />
-                </button>
-              </div>
-
-              <form onSubmit={handleConvertSubmit} className="space-y-4 text-xs text-left">
-                <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200/70 space-y-1">
-                  <span className="font-extrabold text-slate-900 block">{showConvertModal.name}</span>
-                  <span className="text-[11px] text-slate-500 font-bold">📞 {showConvertModal.phone}</span>
-                  {showConvertModal.email && (
-                    <span className="text-[11px] text-slate-400 block">{showConvertModal.email}</span>
-                  )}
-                </div>
-
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">Membership Plan</label>
-                  <select
-                    value={convertPlan}
-                    onChange={e => setConvertPlan(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-[#0b5cbe]"
-                  >
-                    <option value="Monthly Standard">Monthly Standard (1 Month)</option>
-                    <option value="Quarterly Prime">Quarterly Prime (3 Months)</option>
-                    <option value="Semi-Annual Pro">Semi-Annual Pro (6 Months)</option>
-                    <option value="Annual VIP">Annual VIP (12 Months)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">Amount Paid (₹) *</label>
-                  <input
-                    type="number"
-                    value={convertPrice}
-                    onChange={e => {
-                      setConvertPrice(e.target.value);
-                      if (convertErrors.price) setConvertErrors({});
-                    }}
-                    className={`w-full bg-slate-50 border ${
-                      convertErrors.price ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 focus:border-[#0b5cbe]'
-                    } rounded-xl px-3 py-2 text-xs font-bold text-slate-800 outline-none`}
-                  />
-                  {convertErrors.price && (
-                    <p className="text-[10.5px] text-rose-600 font-bold mt-1 flex items-center gap-1">
-                      <AlertCircle size={11} className="shrink-0" />
-                      <span>{convertErrors.price}</span>
-                    </p>
-                  )}
-                </div>
-
-                <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => setShowConvertModal(null)}
-                    disabled={isConverting}
-                    className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl border-none cursor-pointer disabled:opacity-50"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isConverting}
-                    className="px-5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-md border-none cursor-pointer disabled:opacity-60 flex items-center gap-1.5"
-                  >
-                    {isConverting ? (
-                      <>
-                        <span className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                        <span>Converting...</span>
-                      </>
-                    ) : (
-                      'Confirm Conversion'
-                    )}
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+      {/* ── 11. CONVERT TO MEMBER: the normal Add Member form, filled from the enquiry ── */}
+      <AddMemberModal
+        isOpen={!!showConvertModal}
+        onClose={() => setShowConvertModal(null)}
+        prefill={showConvertModal ? {
+          name: showConvertModal.name,
+          phone: showConvertModal.phone,
+          email: showConvertModal.email,
+          gender: showConvertModal.gender,
+          address: showConvertModal.address,
+          age: (showConvertModal as any).age,
+          dob: (showConvertModal as any).dob,
+        } : undefined}
+        onCreated={async (memberId) => {
+          if (showConvertModal) {
+            await enquiryService.update(showConvertModal.id, { status: 'Converted', convertedMemberId: memberId } as any);
+          }
+        }}
+      />
 
     </div>
   );

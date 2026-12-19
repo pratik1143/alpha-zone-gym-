@@ -25,6 +25,10 @@ interface AddMemberModalProps {
   initialBiometricId?: string;
   biometricAlreadyOnDevice?: boolean;
   fingerprintDeviceId?: string;
+  /** Details already known (e.g. from an enquiry) to fill the form with. */
+  prefill?: { name?: string; phone?: string; email?: string; gender?: string; address?: string; age?: string | number; dob?: string };
+  /** Called with the new member's id once the member is saved, before moving on to billing. */
+  onCreated?: (memberId: string) => void | Promise<void>;
 }
 
 // ─── ZOD SCHEMAS ───
@@ -101,7 +105,7 @@ export default function AddMemberModal(props: AddMemberModalProps) {
   return props.isOpen ? <AddMemberForm {...props} /> : null;
 }
 
-function AddMemberForm({ isOpen, onClose, initialBiometricId = '', biometricAlreadyOnDevice = false, fingerprintDeviceId = '' }: AddMemberModalProps) {
+function AddMemberForm({ isOpen, onClose, initialBiometricId = '', biometricAlreadyOnDevice = false, fingerprintDeviceId = '', prefill, onCreated }: AddMemberModalProps) {
   const { addMember, members, fetchNextBiometricId } = useGymStore();
 
   const router = useRouter();
@@ -116,10 +120,10 @@ function AddMemberForm({ isOpen, onClose, initialBiometricId = '', biometricAlre
   const [photoError, setPhotoError] = useState<string | null>(null);
 
   // Step 1: Basic Bio Information (NO payment/billing fields here!)
-  const [fullName, setFullName] = useState('');
-  const [mobile, setMobile] = useState('');
-  const [email, setEmail] = useState('');
-  const [gender, setGender] = useState('Male');
+  const [fullName, setFullName] = useState(prefill?.name || '');
+  const [mobile, setMobile] = useState(String(prefill?.phone || '').replace(/\D/g, '').slice(-10));
+  const [email, setEmail] = useState(prefill?.email || '');
+  const [gender, setGender] = useState(['Male', 'Female', 'Other'].includes(prefill?.gender || '') ? (prefill!.gender as string) : 'Male');
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
 
   // Live Camera Capture Modal State
@@ -169,15 +173,15 @@ function AddMemberForm({ isOpen, onClose, initialBiometricId = '', biometricAlre
   }, [selectedTrainerId, trainersList]);
 
   // Step 2: Personal & Health Details
-  const [age, setAge] = useState('');
+  const [age, setAge] = useState(prefill?.age ? String(prefill.age) : '');
   const [height, setHeight] = useState('');
   const [weight, setWeight] = useState('');
-  const [dob, setDob] = useState('');
+  const [dob, setDob] = useState(prefill?.dob || '');
   const [maritalStatus, setMaritalStatus] = useState<'single' | 'married'>('single');
   const [anniversaryDate, setAnniversaryDate] = useState('');
   const [emergencyContact, setEmergencyContact] = useState('');
   const [occupation, setOccupation] = useState('');
-  const [address, setAddress] = useState('');
+  const [address, setAddress] = useState(prefill?.address || '');
 
   // Step 3: Biometric Fingerprint Enrollment
   const [biometricId, setBiometricId] = useState('');
@@ -455,6 +459,9 @@ function AddMemberForm({ isOpen, onClose, initialBiometricId = '', biometricAlre
       const createdId = resData?.member?.id || resData?.id;
       if (enrollFinger && !biometricAlreadyOnDevice && createdId) {
         void enrollSavedMember(createdId, resData?.member?.name || resData?.name || 'the member');
+      }
+      if (onCreated && createdId) {
+        try { await onCreated(String(createdId)); } catch (e) { console.warn('onCreated failed:', e); }
       }
       onClose();
 
