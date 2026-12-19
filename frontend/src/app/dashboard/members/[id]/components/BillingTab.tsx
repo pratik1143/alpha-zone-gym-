@@ -1,5 +1,6 @@
 'use client';
 
+import { printInvoice } from '@/lib/printInvoice';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
@@ -253,7 +254,7 @@ export default function BillingTab({ member: initialMember }: { member: any }) {
   const handlePrint = (inv: any) => {
     setViewInvoice(inv);
     setTimeout(() => {
-      window.print();
+      printInvoice();
     }, 400);
   };
 
@@ -705,7 +706,7 @@ export default function BillingTab({ member: initialMember }: { member: any }) {
 
             <div className="flex items-center gap-3 max-w-[800px] mx-auto">
               <button
-                onClick={() => window.print()}
+                onClick={() => printInvoice()}
                 className="flex-1 py-3.5 bg-blue-600 text-white rounded-xl text-xs font-black hover:bg-blue-700 transition-all flex items-center justify-center gap-2 border-none cursor-pointer shadow-md"
               >
                 <Printer size={16} /> Print Official Invoice

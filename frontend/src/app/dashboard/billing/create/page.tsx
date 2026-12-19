@@ -1,5 +1,6 @@
 'use client';
 
+import { printInvoice } from '@/lib/printInvoice';
 import React, { useState, useEffect, useMemo, Suspense, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -811,7 +812,7 @@ function UniversalBillingTerminalContent() {
                 <Eye size={15} /> VIEW INVOICE
               </button>
               <button
-                onClick={() => window.print()}
+                onClick={() => { setShowPreviewModal(true); setTimeout(() => printInvoice(), 500); }}
                 className="px-4 py-2.5 bg-slate-100 text-slate-700 border border-slate-200 rounded-xl font-bold text-xs cursor-pointer flex items-center gap-1.5"
               >
                 <Printer size={15} /> PRINT INVOICE

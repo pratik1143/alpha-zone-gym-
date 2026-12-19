@@ -1,5 +1,6 @@
 'use client';
 
+import { printInvoice } from '@/lib/printInvoice';
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -721,7 +722,7 @@ export default function RenewMembershipPage() {
                   startDate: member?.expiryDate && member.expiryDate > new Date().toISOString().split('T')[0] ? member.expiryDate : new Date().toISOString().split('T')[0]
                 }}
                 member={member}
-                onPrint={() => window.print()}
+                onPrint={() => printInvoice()}
               />
             </div>
 

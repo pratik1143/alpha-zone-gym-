@@ -1,5 +1,6 @@
 'use client';
 
+import { printInvoice } from '@/lib/printInvoice';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -1330,7 +1331,7 @@ export default function RenewalWizardModal({ isOpen, member, onClose, onSuccess 
                         <OfficialInvoiceReceipt
                           invoice={generatedInvoiceData}
                           member={member}
-                          onPrint={() => window.print()}
+                          onPrint={() => printInvoice()}
                         />
                       </motion.div>
                     </motion.div>

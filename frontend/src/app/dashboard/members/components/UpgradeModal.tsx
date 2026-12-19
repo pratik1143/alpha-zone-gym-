@@ -1,5 +1,6 @@
 'use client';
 
+import { printInvoice } from '@/lib/printInvoice';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -1189,7 +1190,7 @@ export default function UpgradeModal({
 
               <div className="mt-4 pt-3 border-t border-slate-200 flex justify-end gap-2">
                 <button
-                  onClick={() => window.print()}
+                  onClick={() => printInvoice()}
                   className="px-4 py-2 bg-slate-900 text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer hover:bg-black"
                 >
                   <Printer size={14} /> Print Invoice

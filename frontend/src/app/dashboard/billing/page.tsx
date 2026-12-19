@@ -1,5 +1,6 @@
 'use client';
 
+import { printInvoice } from '@/lib/printInvoice';
 import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -962,7 +963,7 @@ export default function BillingPage() {
 
               <div className="pt-2 flex flex-col sm:flex-row gap-3 max-w-[800px] mx-auto">
                 <button 
-                  onClick={() => window.print()} 
+                  onClick={() => printInvoice()} 
                   className="flex-1 py-2.5 rounded-xl bg-[#0B5CBE] hover:bg-blue-700 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer border-none shadow-md"
                 >
                   <Printer size={15} /> Print Receipt
