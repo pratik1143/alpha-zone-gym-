@@ -123,6 +123,20 @@ export function getFollowupSourceInfo(task: FollowUpItem | any) {
 }
 
 // Zod Schema for validation
+type FollowUpCategory = 'general' | 'enquiry' | 'payment' | 'renewal' | 'birthday' | 'anniversary';
+
+/** The side-menu group a follow-up belongs to. */
+function categoryOf(task: FollowUpItem): FollowUpCategory {
+  const type = String(task.type || '').toUpperCase();
+  if (type === 'BIRTHDAY') return 'birthday';
+  if (type === 'ANNIVERSARY') return 'anniversary';
+  const key = getFollowUpTypeStyle(task).key;
+  if (key === 'enquiry') return 'enquiry';
+  if (key === 'balance') return 'payment';
+  if (key === 'renewal' || key === 'expired') return 'renewal';
+  return 'general';
+}
+
 export default function FollowUpManager() {
   const router = useRouter();
   const { 
@@ -160,6 +174,7 @@ export default function FollowUpManager() {
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState('All');
+  const [category, setCategory] = useState<'all' | 'general' | 'enquiry' | 'payment' | 'renewal' | 'birthday' | 'anniversary'>('all');
   const [filterSource, setFilterSource] = useState('All');
   const [filterStaff, setFilterStaff] = useState('All');
   const [filterPriority, setFilterPriority] = useState('All');
@@ -532,6 +547,10 @@ export default function FollowUpManager() {
       }
     }
 
+    if (category !== 'all') {
+      result = result.filter(f => categoryOf(f) === category);
+    }
+
     if (filterType !== 'All') {
       result = result.filter(f => {
         const style = getFollowUpTypeStyle(f);
@@ -582,6 +601,7 @@ export default function FollowUpManager() {
     filterStartDate, 
     filterEndDate, 
     filterType, 
+    category,
     filterSource,
     filterStaff, 
     filterPriority, 
@@ -589,6 +609,17 @@ export default function FollowUpManager() {
     members, 
     enquiries
   ]);
+
+  // Open follow-ups per side-menu group, for the counts next to each menu item.
+  const categoryCounts = useMemo(() => {
+    const counts: Record<string, number> = { all: 0, general: 0, enquiry: 0, payment: 0, renewal: 0, birthday: 0, anniversary: 0 };
+    for (const f of followups) {
+      if (f.status === 'Completed' || f.status === 'Cancelled' || f.status === 'Lost') continue;
+      counts.all++;
+      counts[categoryOf(f)]++;
+    }
+    return counts;
+  }, [followups]);
 
   // Select all handling
   useEffect(() => {
@@ -970,6 +1001,51 @@ export default function FollowUpManager() {
           </button>
         </div>
       </div>
+
+      <div className="flex flex-col lg:flex-row gap-5 items-start">
+      {/* SIDE MENU: each kind of follow-up on its own */}
+      <aside className="w-full lg:w-60 shrink-0 bg-white rounded-3xl border border-slate-200 p-3 lg:sticky lg:top-4">
+        <nav className="flex lg:flex-col gap-1 overflow-x-auto text-sm font-bold">
+          {([
+            { id: 'all', label: 'Quick Manage (All)' },
+            { id: 'general', label: 'Follow-ups' },
+            { id: 'enquiry', label: 'Pending Enquiries' },
+            { id: 'payment', label: 'Pending Payments' },
+            { id: 'renewal', label: 'Upcoming Renewals' },
+            { id: 'birthday', label: 'Birthdays' },
+            { id: 'anniversary', label: 'Anniversary' },
+          ] as const).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                setCategory(item.id);
+                if (activeTab === 'balance') setActiveTab('active');
+                setIsCustomDateFilterActive(false);
+              }}
+              className={`flex items-center justify-between gap-2 whitespace-nowrap px-3.5 py-2.5 rounded-xl border-none cursor-pointer text-left transition-colors ${
+                category === item.id ? 'bg-gradient-to-r from-[#0b5cbe] to-blue-500 text-white shadow-md' : 'bg-transparent text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <span>{item.label}</span>
+              <span className={`text-[11px] font-black px-2 py-0.5 rounded-full ${category === item.id ? 'bg-white/25 text-white' : 'bg-slate-100 text-slate-500'}`}>
+                {categoryCounts[item.id] || 0}
+              </span>
+            </button>
+          ))}
+          <Link href="/dashboard/inconsistent" className="flex items-center px-3.5 py-2.5 rounded-xl text-slate-700 hover:bg-slate-100 no-underline whitespace-nowrap">
+            Inconsistent Clients
+          </Link>
+          <button
+            type="button"
+            onClick={() => { setCategory('all'); setActiveTab('today'); setIsCustomDateFilterActive(false); }}
+            className="flex items-center px-3.5 py-2.5 rounded-xl text-slate-700 hover:bg-slate-100 bg-transparent border-none cursor-pointer text-left whitespace-nowrap"
+          >
+            Today&apos;s Schedule
+          </button>
+        </nav>
+      </aside>
+      <div className="flex-1 min-w-0 w-full space-y-6">
 
       {/* 2. STATS CARDS BAR */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5">
@@ -2590,6 +2666,8 @@ export default function FollowUpManager() {
         )}
       </AnimatePresence>
 
+      </div>
+      </div>
     </div>
   );
 }

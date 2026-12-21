@@ -459,7 +459,12 @@ export function listenMemberBillingTransactions(
     ...(Array.isArray(member.payments) ? member.payments : []),
     ...(Array.isArray(member.membershipHistory) ? member.membershipHistory : []),
     ...(Array.isArray(member.ptHistory) ? member.ptHistory : [])
-  ];
+  ].filter((record: any) => {
+    // Bills the staff deleted stay hidden even if a stale copy is left on the member record.
+    const gone = Array.isArray(member.deletedBillNumbers) ? member.deletedBillNumbers.map(String) : [];
+    const num = String(record?.invoiceNumber || record?.invoice || record?.invoiceNo || '');
+    return !(num && gone.includes(num));
+  });
 
   const buildNormalizedList = (matchedDocs: any[]) => {
     // Payment documents come first; the copies kept inside the member record

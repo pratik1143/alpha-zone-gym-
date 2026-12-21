@@ -138,6 +138,19 @@ export default function BillingTab({ member: initialMember }: { member: any }) {
         batch.delete(doc(db, 'payments', invId));
       }
 
+      // The member record keeps its own copies of bills; a deleted bill must leave those too,
+      // or the Billing tab shows it again after the refresh.
+      const sameBill = (h: any) => {
+        const num = h?.invoiceNumber || h?.invoice || h?.invoiceNo;
+        return Boolean((invId && h?.id === invId) || (targetInvNum && num === targetInvNum));
+      };
+      const embeddedPatch: Record<string, any> = {
+        deletedBillNumbers: Array.from(new Set([...(Array.isArray(member.deletedBillNumbers) ? member.deletedBillNumbers : []), targetInvNum].filter(Boolean))),
+      };
+      ['billingHistory', 'payments'].forEach((key) => {
+        if (Array.isArray((member as any)[key])) embeddedPatch[key] = (member as any)[key].filter((h: any) => !sameBill(h));
+      });
+
       if (member.id) {
         if (isPtBill) {
           // CRITICAL SAFETY RULE: Deleting a PT bill MUST NEVER affect membership expiryDate, startDate, or plan!
@@ -153,6 +166,7 @@ export default function BillingTab({ member: initialMember }: { member: any }) {
           const newTotalPaid = Math.max(0, (Number(member.totalPaid) || 0) - paidAmt);
 
           batch.update(doc(db, 'members', member.id), {
+            ...embeddedPatch,
             ptHistory: updatedPtHistory,
             totalBilled: newTotalBilled,
             totalPaid: newTotalPaid,
@@ -165,7 +179,8 @@ export default function BillingTab({ member: initialMember }: { member: any }) {
           const timeline = membershipEngine.rebuildMemberMembershipTimeline(member, remainingMembershipInvoices);
 
           batch.update(doc(db, 'members', member.id), {
-            membershipHistory: timeline.recalculatedHistory,
+            ...embeddedPatch,
+            membershipHistory: (timeline.recalculatedHistory || []).filter((h: any) => !sameBill(h)),
             startDate: timeline.startDate,
             expiryDate: timeline.expiryDate,
             plan: timeline.plan,
