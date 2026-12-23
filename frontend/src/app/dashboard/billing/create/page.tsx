@@ -224,7 +224,7 @@ function UniversalBillingTerminalContent() {
     if (selectedMember && !isEdit) {
       if (activeMode === 'pt') {
         setStartDate(todayYMD);
-      } else if (activeMode === 'renew' || activeMode === 'upgrade' || activeMode === 'new') {
+      } else if (activeMode === 'renew' || activeMode === 'new') {
         const curExpStr = selectedMember.expiryDate;
         const curExp = curExpStr ? new Date(curExpStr) : null;
         if (curExp && curExp.getTime() > Date.now()) {
@@ -232,7 +232,7 @@ function UniversalBillingTerminalContent() {
         } else {
           setStartDate(todayYMD);
         }
-      } else {
+      } else if (activeMode !== 'upgrade') {
         setStartDate(selectedMember.startDate || selectedMember.joinDate || todayYMD);
       }
     }
@@ -350,6 +350,16 @@ function UniversalBillingTerminalContent() {
       previousInvoiceNo: prevInvNo
     };
   }, [selectedMember, payments, todayYMD]);
+
+  // An upgrade replaces the running plan, so the new length counts from that plan's own
+  // start date. Starting at its expiry would give the old months away free.
+  // If the old plan has already ended, the upgrade starts today.
+  useEffect(() => {
+    if (!selectedMember || isEdit || activeMode !== 'upgrade') return;
+    const oldStart = String(currentMembershipSnapshot.startDate || '').slice(0, 10);
+    const oldExpiry = String(currentMembershipSnapshot.expiryDate || '').slice(0, 10);
+    setStartDate(oldStart && oldExpiry >= todayYMD ? oldStart : todayYMD);
+  }, [selectedMember, activeMode, isEdit, currentMembershipSnapshot.startDate, currentMembershipSnapshot.expiryDate, todayYMD]);
 
   // Carry Forward Amount (For standard renewal/new: pending balance; For upgrade: credit adjustment)
   const carryForwardAmount = isPtFlow || isEdit ? 0 : (activeMode === 'upgrade' ? currentMembershipSnapshot.alreadyPaid : currentMembershipSnapshot.currentPending);
