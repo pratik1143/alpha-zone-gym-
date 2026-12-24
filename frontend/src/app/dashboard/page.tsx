@@ -1,5 +1,6 @@
 'use client';
 
+import { isActiveMember } from '@/lib/activeMember';
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { useRouter } from 'next/navigation';
@@ -327,7 +328,7 @@ export default function DashboardPage() {
             </div>
             <div className="mt-2">
               <h3 className="text-xl font-black text-slate-900 tracking-tight font-mono">
-                {realtimeMembers ? realtimeMembers.filter(m => m.status === 'active').length : 0}
+                {realtimeMembers ? realtimeMembers.filter(isActiveMember).length : 0}
               </h3>
               <p className="text-[9px] font-bold text-slate-500 mt-0.5">Gym Members →</p>
             </div>
@@ -508,7 +509,7 @@ export default function DashboardPage() {
           </div>
           <div className="mt-2 text-left">
             <h3 className="text-xl font-black text-slate-900 leading-none">
-              {realtimeMembers ? realtimeMembers.filter(m => m.status === 'active').length : 0} Members
+              {realtimeMembers ? realtimeMembers.filter(isActiveMember).length : 0} Members
             </h3>
             
             <div className="flex items-center gap-1.5 mt-2.5">

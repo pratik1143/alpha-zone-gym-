@@ -1,5 +1,6 @@
 "use client";
 
+import { isActiveMember } from '@/lib/activeMember';
 import React, { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuthStore, useGymStore } from "@/store";
@@ -211,13 +212,7 @@ export default function OverviewCommandCenter() {
   }, [attendance, todayStr]);
 
   // 3. ACTIVE MEMBERS (Current active members count - does NOT fluctuate with date filter)
-  const activeMembersCount = useMemo(() => {
-    return members.filter((m: any) => {
-      if (!m) return false;
-      if (m.status === 'frozen' || m.status === 'Frozen' || m.status === 'blocked' || m.status === 'Blocked') return false;
-      return m.status === 'active' || m.status === 'Active' || (m.expiryDate && m.expiryDate >= todayStr);
-    }).length;
-  }, [members, todayStr]);
+  const activeMembersCount = useMemo(() => members.filter(isActiveMember).length, [members]);
 
   // 4. EXPIRED MEMBERS
   const expiredMembersCount = useMemo(() => {

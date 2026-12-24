@@ -191,7 +191,7 @@ const MemberTableRow = memo(function MemberTableRow({
 
       {/* 4. Membership Plan & Dates */}
       <td className="px-4 py-3.5 border-b border-slate-100">
-        <div className="font-bold text-slate-800 text-xs">{member.packageName || member.plan || 'Standard'}</div>
+        <div className="font-bold text-slate-800 text-xs">{member.plan || member.packageName || 'Standard'}</div>
         <div className="text-[11px] text-slate-500 font-mono mt-0.5 flex flex-col gap-0.5">
           {member.startDate && <span>Start: {formatDate(member.startDate)}</span>}
           <span>Exp: {formatDate(member.expiryDate)}</span>
@@ -898,7 +898,7 @@ export default function MembersTable({
                 <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100 text-xs font-bold">
                   <div className="bg-slate-50 p-2 rounded-xl">
                     <span className="text-[9px] text-slate-400 uppercase font-black block">Plan</span>
-                    <span className="text-slate-800">{member.packageName || member.plan || 'Standard'}</span>
+                    <span className="text-slate-800">{member.plan || member.packageName || 'Standard'}</span>
                   </div>
                   <div className="bg-slate-50 p-2 rounded-xl">
                     <span className="text-[9px] text-slate-400 uppercase font-black block">Paid</span>

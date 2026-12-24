@@ -289,7 +289,6 @@ export default function DashboardLayout({
             {[
               { to: '/desk', label: 'Front Desk', icon: Fingerprint },
               { to: '/dashboard/overview', label: 'Overview', icon: LayoutDashboard },
-              { to: '/dashboard', label: 'Dashboard', icon: HomeIcon },
               { to: '/dashboard/members', label: 'Members', icon: Users },
               { to: '/dashboard/employees', label: 'Employees', icon: Briefcase, badge: 'NEW' },
               { to: '/dashboard/enquiries', label: 'Enquiries', icon: ClipboardList },
@@ -298,7 +297,6 @@ export default function DashboardLayout({
               { to: '/dashboard/renewals', label: 'Renewals Calendar', icon: Clock },
               { to: '/dashboard/follow-up', label: 'Follow Up', icon: AlertTriangle },
               { to: '/dashboard/attendance', label: 'Attendance', icon: Clock },
-              { to: '/dashboard/challenge', label: '180 Day Challenge', icon: Award, badge: 'NEW' },
               { to: '/dashboard/billing', label: 'Billing', icon: CreditCard },
               { to: '/dashboard/collection-report', label: 'Collection Report', icon: ClipboardList },
               { to: '/dashboard/automation/whatsapp', label: 'WhatsApp Automation', icon: MessageSquare },

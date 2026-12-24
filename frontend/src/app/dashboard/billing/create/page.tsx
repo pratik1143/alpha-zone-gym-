@@ -524,6 +524,7 @@ function UniversalBillingTerminalContent() {
           balance: outstanding,
           ...(!isPtFlow && !newer ? {
             plan: selectedPackage.name,
+            packageName: selectedPackage.name,
             startDate,
             expiryDate,
             paymentStatus: status,
@@ -692,6 +693,8 @@ function UniversalBillingTerminalContent() {
 
         memberUpdates = {
           plan: selectedPackage?.name || selectedMember.plan,
+          // The members list reads packageName first, so it has to change with the plan.
+          packageName: selectedPackage?.name || selectedMember.packageName || selectedMember.plan,
           price: packagePrice,
           startDate: startDate,
           expiryDate: calculatedExpiryDate,
