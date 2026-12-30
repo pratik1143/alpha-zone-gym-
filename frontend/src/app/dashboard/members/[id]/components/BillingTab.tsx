@@ -23,6 +23,8 @@ import OfficialInvoiceReceipt from '@/app/dashboard/components/OfficialInvoiceRe
 import EditBillingModal from './EditBillingModal';
 import CreateNewBillModal from '../../components/CreateNewBillModal';
 import UpgradeModal from '../../components/UpgradeModal';
+import CollectBalanceModal from '@/app/dashboard/components/CollectBalanceModal';
+import { isBalanceCollection, memberDue } from '@/lib/balanceCollect';
 import {
   listenMemberBillingTransactions,
   NormalizedBillingTransaction,
@@ -52,6 +54,7 @@ export default function BillingTab({ member: initialMember }: { member: any }) {
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [selectedInvoiceForUpgrade, setSelectedInvoiceForUpgrade] = useState<any | null>(null);
   const [showNewBillModal, setShowNewBillModal] = useState(false);
+  const [showCollectModal, setShowCollectModal] = useState(false);
 
   useEffect(() => {
     setMember(initialMember);
@@ -110,10 +113,16 @@ export default function BillingTab({ member: initialMember }: { member: any }) {
   const [billingTypeFilter, setBillingTypeFilter] = useState<'all' | 'membership' | 'pt'>('all');
 
   // Filtered invoices array
+  // Balance collections have their own table below, so the bill history stays only bills.
+  const balanceCollections = useMemo(
+    () => invoices.filter((inv: any) => isBalanceCollection(inv) && inv.status !== 'void'),
+    [invoices]
+  );
   const filteredInvoices = useMemo(() => {
-    if (billingTypeFilter === 'all') return invoices;
-    if (billingTypeFilter === 'pt') return invoices.filter((inv: any) => inv.billingType === 'pt');
-    return invoices.filter((inv: any) => inv.billingType !== 'pt');
+    const bills = invoices.filter((inv: any) => !isBalanceCollection(inv));
+    if (billingTypeFilter === 'all') return bills;
+    if (billingTypeFilter === 'pt') return bills.filter((inv: any) => inv.billingType === 'pt');
+    return bills.filter((inv: any) => inv.billingType !== 'pt');
   }, [invoices, billingTypeFilter]);
 
   // Execute Delete Bill (Atomic WriteBatch + Timeline Rebuild)
@@ -175,8 +184,14 @@ export default function BillingTab({ member: initialMember }: { member: any }) {
           });
         } else {
           // Deleting a membership bill recalculates membership history
-          const remainingMembershipInvoices = remainingInvoices.filter((inv: any) => inv.billingType !== 'pt');
+          // Balance collections are not membership periods; they only lower the balance.
+          const remainingMembershipInvoices = remainingInvoices.filter((inv: any) => inv.billingType !== 'pt' && !isBalanceCollection(inv));
           const timeline = membershipEngine.rebuildMemberMembershipTimeline(member, remainingMembershipInvoices);
+          const collectedLater = remainingInvoices
+            .filter((inv: any) => isBalanceCollection(inv))
+            .reduce((s: number, inv: any) => s + (Number(inv.amountPaid) || 0), 0);
+          timeline.totalPaid += collectedLater;
+          timeline.outstandingBalance = Math.max(0, timeline.outstandingBalance - collectedLater);
 
           batch.update(doc(db, 'members', member.id), {
             ...embeddedPatch,
@@ -264,6 +279,9 @@ export default function BillingTab({ member: initialMember }: { member: any }) {
   const ptStats = useMemo(() => calcStats(ptInvoices), [ptInvoices]);
 
   const fmt = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
+
+  // Same balance the yellow banner shows.
+  const dueNow = Math.max(memStats.outstanding + ptStats.outstanding, memberDue(member));
 
   // Print Action
   const handlePrint = (inv: any) => {
@@ -452,10 +470,10 @@ export default function BillingTab({ member: initialMember }: { member: any }) {
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <button
-              onClick={() => router.push(`/dashboard/billing/create?mode=collect&id=${member.id}`)}
+              onClick={() => setShowCollectModal(true)}
               className="px-4 py-2 bg-gradient-to-r from-[#0B5CBE] to-[#064A9B] hover:from-[#064A9B] hover:to-[#083F82] text-white text-xs font-black rounded-xl transition-all shadow-md flex items-center justify-center gap-1.5 border-none cursor-pointer"
             >
-              <CreditCard size={14} /> Collect Payment
+              <CreditCard size={14} /> Collect Balance
             </button>
             <button
               onClick={() => {
@@ -936,6 +954,71 @@ export default function BillingTab({ member: initialMember }: { member: any }) {
             </div>
           </div>
         </div>
+      )}
+
+      {/* ── Balance Collections (separate from bills) ─────────────────────── */}
+      <div className="bg-white rounded-3xl border border-emerald-200 shadow-md overflow-hidden">
+        <div className="bg-emerald-600 text-white px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="font-extrabold text-base tracking-wide">Balance Collections</h3>
+            <p className="text-[11px] text-emerald-100 font-medium">Payments taken only against the pending balance</p>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="text-xs bg-white/20 font-black px-3.5 py-1.5 rounded-full border border-white/20">
+              {balanceCollections.length} Entries · ₹{balanceCollections.reduce((s: number, t: any) => s + (Number(t.amountPaid) || 0), 0).toLocaleString('en-IN')}
+            </span>
+            {dueNow > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowCollectModal(true)}
+                className="px-3 py-1.5 bg-white text-emerald-700 rounded-xl text-xs font-black border-none cursor-pointer"
+              >
+                + Collect Balance
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs border-collapse min-w-[700px]">
+            <thead>
+              <tr className="bg-emerald-50 text-emerald-900 font-extrabold text-[11px] uppercase tracking-wider">
+                <th className="px-4 py-3">Date</th>
+                <th className="px-4 py-3">Receipt No</th>
+                <th className="px-4 py-3 text-right">Amount Collected</th>
+                <th className="px-4 py-3 text-right">Balance After</th>
+                <th className="px-4 py-3">Method</th>
+                <th className="px-4 py-3">Remarks</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-slate-800 font-medium">
+              {balanceCollections.length === 0 ? (
+                <tr><td colSpan={6} className="py-8 text-center text-slate-400 font-bold">No balance collected yet.</td></tr>
+              ) : balanceCollections.map((t: any) => (
+                <tr key={t.id}>
+                  <td className="px-4 py-3 font-mono font-bold">{formatDate(t.date)}</td>
+                  <td className="px-4 py-3 font-mono font-black text-emerald-700">{t.invoiceNumber}</td>
+                  <td className="px-4 py-3 text-right font-mono font-black text-emerald-700">₹{Number(t.amountPaid || 0).toLocaleString('en-IN')}</td>
+                  <td className="px-4 py-3 text-right font-mono">{t.raw?.balanceAfter !== undefined ? `₹${Number(t.raw.balanceAfter).toLocaleString('en-IN')}` : '-'}</td>
+                  <td className="px-4 py-3">{t.method}</td>
+                  <td className="px-4 py-3 text-slate-600">{t.remarks || '-'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {showCollectModal && (
+        <CollectBalanceModal
+          member={member}
+          due={dueNow}
+          onClose={() => setShowCollectModal(false)}
+          onCollected={(updates) => {
+            setMember((prev: any) => ({ ...prev, ...updates }));
+            fetchMembers(true);
+            useGymStore.getState().fetchPayments(true);
+          }}
+        />
       )}
 
       {/* ── 5. EDIT BILLING MODAL (FULL PRODUCTION FLOW) ────────────────────── */}

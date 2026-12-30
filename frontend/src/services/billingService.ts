@@ -305,7 +305,9 @@ export function normalizeBillingTransaction(rawRecord: any, defaultMember?: any)
   let origAmt = Number(r.originalAmount !== undefined ? r.originalAmount : (r.packagePrice || r.price || r.amount || r.totalBilled || 0));
   
   // If original price is missing/0, attempt extraction or default price resolution from plan/packageName
-  if (origAmt === 0) {
+  // A balance collection sells nothing, so it must not borrow a package price.
+  const isBalanceCollect = r.transactionType === 'collect_due' || r.isBalanceCollection === true;
+  if (origAmt === 0 && !isBalanceCollect) {
     origAmt = getDefaultPriceForPlan(r.plan || r.packageName || defaultMember?.plan || defaultMember?.packageName);
   }
 
@@ -315,6 +317,7 @@ export function normalizeBillingTransaction(rawRecord: any, defaultMember?: any)
 
   const calcNet = Math.max(0, origAmt - discAmt + taxAmt + othAmt);
   let netPayable = Number(r.netPayable !== undefined ? r.netPayable : (r.amount !== undefined ? r.amount : calcNet));
+  if (isBalanceCollect) netPayable = 0;
   if (netPayable === 0 && origAmt > 0) {
     netPayable = origAmt;
   }
